@@ -30,6 +30,7 @@ module Silth
     getter started_at : Time::Instant = Time.instant
     getter? responded = false
     @params : Params?
+    @raw_body : String?
     @before_send = [] of -> Nil
     @body_filters = [] of Proc(String, String, String)
     @hooks_ran = false
@@ -56,7 +57,24 @@ module Silth
     end
 
     def params : Params
-      @params ||= Params.parse(request, route_params)
+      @params ||= Params.parse(request, route_params, @raw_body)
+    end
+
+    # The request body exactly as it arrived, read once and kept: what a
+    # webhook signature covers (Stripe, GitHub and Slack sign these bytes, not
+    # the parsed params). Multipart bodies stream to tempfiles and are not
+    # kept: their raw body is empty.
+    #
+    # ```
+    # signature = ctx.header("Stripe-Signature")
+    # payload = ctx.raw_body # also after `ctx.params` was read
+    # ```
+    def raw_body : String
+      @raw_body ||= @params.try(&.raw_body) || (multipart? ? "" : (request.body.try(&.gets_to_end) || ""))
+    end
+
+    private def multipart? : Bool
+      (request.headers["Content-Type"]? || "").starts_with?("multipart/form-data")
     end
 
     def params=(@params : Params)

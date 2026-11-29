@@ -40,7 +40,7 @@ module MySQLSpec
   # the text protocol). MySQL 8 also counts its own internal re-prepares (a parameter
   # type that differs from the one inferred at prepare time) in Com_stmt_prepare.
   def self.statement_counters(conn : MySQL::Connection) : {Int64, Int64}
-    rows = conn.query("SHOW SESSION STATUS WHERE Variable_name IN ('Com_stmt_prepare', 'Com_stmt_reprepare', 'Com_stmt_close')", [] of Value).rows
+    rows = conn.query("SHOW SESSION STATUS WHERE Variable_name IN ('Com_stmt_prepare', 'Com_stmt_reprepare', 'Com_stmt_close')", [] of MySQLSpec::Value).rows
     counters = rows.to_h { |r| {r[0].to_s, r[1].to_s.to_i64} }
     {counters["Com_stmt_prepare"] - (counters["Com_stmt_reprepare"]? || 0_i64), counters["Com_stmt_close"]}
   end
@@ -56,7 +56,7 @@ module MySQLSpec
   # Activates a MariaDB authentication plugin (INSTALL SONAME when it is not
   # loaded yet); false on MySQL or when the server does not ship it.
   def self.mariadb_plugin(admin : MySQL::Connection, name : String, soname : String) : Bool
-    return false unless admin.query("SELECT VERSION()", [] of Value).scalar.to_s.includes?("MariaDB")
+    return false unless admin.query("SELECT VERSION()", [] of MySQLSpec::Value).scalar.to_s.includes?("MariaDB")
     status = -> { admin.query("SELECT plugin_status FROM information_schema.plugins WHERE plugin_name = ?", [name] of Value).scalar }
     admin.exec_script("INSTALL SONAME '#{soname}'") rescue return false if status.call.nil?
     status.call == "ACTIVE"
@@ -391,6 +391,25 @@ if url = MySQLSpec.url
         conn.query("SELECT COUNT(*) FROM silth_unique WHERE email = ?", ["a@b.c"] of MySQLSpec::Value).scalar.should eq(1)
       ensure
         conn.close
+      end
+    end
+
+    it "runs user SQL read-only, rolled back, with max_execution_time put back" do
+      db = Silth::DB::Database.new("mysql_read_only_spec", url, 1)
+      db.exec_script("CREATE TABLE IF NOT EXISTS silth_read_only (a INT)")
+      db.exec_script("TRUNCATE silth_read_only")
+      begin
+        variable = db.with_connection { |c| c.as(Silth::DB::MySQL::Connection).mariadb? } ? "max_statement_time" : "max_execution_time"
+        db.read_only(statement_timeout: 5.seconds) do |conn|
+          conn.query("SELECT @@#{variable} AS t", [] of MySQLSpec::Value).scalar.to_s.to_f.should be > 0
+        end
+        expect_raises(Silth::DB::QueryError) do
+          db.read_only { |conn| conn.query("INSERT INTO silth_read_only VALUES (1)", [] of MySQLSpec::Value) }
+        end
+        db.query("SELECT @@#{variable} AS t").scalar.to_s.to_f.should eq(0)
+        db.query("SELECT COUNT(*) AS n FROM silth_read_only").scalar.to_s.should eq("0")
+      ensure
+        db.exec_script("DROP TABLE IF EXISTS silth_read_only")
       end
     end
   end

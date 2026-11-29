@@ -181,3 +181,29 @@ describe "Silth::HTTPClient bodies" do
     end
   end
 end
+
+private def context_for(body : String, content_type : String) : Silth::Context
+  request = HTTP::Request.new("POST", "/hook", HTTP::Headers{"Content-Type" => content_type}, body)
+  Silth::Context.new(HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new)))
+end
+
+describe "Silth::Context#raw_body" do
+  it "keeps the bytes a webhook signature covers, also after params were read" do
+    payload = %({"type":"checkout.session.completed",  "id": "evt_1"})
+    ctx = context_for(payload, "application/json")
+    ctx.params["id"]?.should eq("evt_1")
+    ctx.raw_body.should eq(payload)
+  end
+
+  it "can be read before the params" do
+    ctx = context_for("a=1&b=%C3%A9", "application/x-www-form-urlencoded")
+    ctx.raw_body.should eq("a=1&b=%C3%A9")
+    ctx.params["b"]?.should eq("é")
+  end
+
+  it "reads a body that params ignore" do
+    ctx = context_for("plain text", "text/plain")
+    ctx.params["x"]?.should be_nil
+    ctx.raw_body.should eq("plain text")
+  end
+end

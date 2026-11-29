@@ -124,6 +124,13 @@ module Silth
       abstract def dialect : Dialect
 
       property? broken = false
+
+      # The statements that open and close a read-only transaction on this
+      # connection (`Database#read_only`). Drivers override them when the server
+      # flavour changes the syntax.
+      def read_only_statements(timeout : Time::Span?) : {Array(String), Array(String)}
+        {dialect.read_only_begin(timeout), dialect.read_only_end(timeout)}
+      end
     end
 
     # Fixed-size connection pool safe to use from many fibers, and fair to them.
@@ -392,15 +399,16 @@ module Silth
       def read_only(statement_timeout : Time::Span? = nil, & : Connection -> T) : T forall T
         raise Error.new("read_only cannot run inside a transaction") if in_transaction?
         conn = @pool.checkout
+        opening, closing = conn.read_only_statements(statement_timeout)
         begin
-          @dialect.read_only_begin(statement_timeout).each { |sql| conn.query(sql, [] of Value) }
+          opening.each { |sql| conn.query(sql, [] of Value) }
           yield conn
         rescue ex : IO::Error
           conn.broken = true
           raise ex
         ensure
           unless conn.closed? || conn.broken?
-            @dialect.read_only_end(statement_timeout).each { |sql| conn.query(sql, [] of Value) rescue nil }
+            closing.each { |sql| conn.query(sql, [] of Value) rescue nil }
           end
           @pool.release(conn)
         end

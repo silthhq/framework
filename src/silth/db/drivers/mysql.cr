@@ -90,6 +90,19 @@ module Silth::DB::MySQL
     end
 
     getter server_version = ""
+
+    def mariadb? : Bool
+      server_version.includes?("MariaDB")
+    end
+
+    # MariaDB names the statement timeout `max_statement_time`, in seconds;
+    # MySQL `max_execution_time`, in milliseconds (SELECT statements only).
+    def read_only_statements(timeout : Time::Span?) : {Array(String), Array(String)}
+      return super unless timeout && mariadb?
+      {["SET SESSION max_statement_time = #{timeout.total_seconds}", "START TRANSACTION READ ONLY"],
+       ["ROLLBACK", "SET SESSION max_statement_time = 0"]}
+    end
+
     getter options : Options
     @io : IO
     @seq = 0_u8

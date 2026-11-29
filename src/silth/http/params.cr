@@ -43,12 +43,12 @@ module Silth
   # Route params win over body params which win over query params.
   #
   # ```
-  # params["id"]               # => String (raises when missing)
-  # params["q"]?               # => String?
-  # params.int("page", 1)      # => Int32 with default
-  # params.nested("post")      # => {"title" => "...", "body" => "..."} from post[title]=...
-  # params.file("avatar")      # => UploadedFile?
-  # params.json                # => JSON::Any (JSON bodies)
+  # params["id"]          # => String (raises when missing)
+  # params["q"]?          # => String?
+  # params.int("page", 1) # => Int32 with default
+  # params.nested("post") # => {"title" => "...", "body" => "..."} from post[title]=...
+  # params.file("avatar") # => UploadedFile?
+  # params.json           # => JSON::Any (JSON bodies)
   # ```
   class Params
     class MissingParam < Silth::BadRequest
@@ -59,6 +59,8 @@ module Silth
 
     getter values = {} of String => String
     getter multi = {} of String => Array(String)
+    # The form or JSON body text, as read (nil when the body was not read).
+    getter raw_body : String?
     getter files = {} of String => UploadedFile
     getter json : JSON::Any?
 
@@ -67,19 +69,24 @@ module Silth
     def initialize
     end
 
-    def self.parse(request : HTTP::Request, route_params : Hash(String, String) = {} of String => String) : Params
+    # Reads the query string, the body and the route params. *body* is the
+    # request body when the caller already read it (`Context#raw_body`).
+    def self.parse(request : HTTP::Request, route_params : Hash(String, String) = {} of String => String,
+                   body : String? = nil) : Params
       params = new
       request.query_params.each { |k, v| params.add(k, v) }
-      params.parse_body(request)
+      params.parse_body(request, body)
       route_params.each { |k, v| params.set(k, v) }
       params
     end
 
-    def parse_body(request : HTTP::Request) : Nil
-      body = request.body || return
+    def parse_body(request : HTTP::Request, raw : String? = nil) : Nil
+      body = request.body
+      return if body.nil? && raw.nil?
       content_type = request.headers["Content-Type"]? || ""
+      text = -> { @raw_body = raw || body.try(&.gets_to_end) || "" }
       if content_type.starts_with?("application/x-www-form-urlencoded")
-        URI::Params.parse(body.gets_to_end).each { |k, v| add(k, v) }
+        URI::Params.parse(text.call).each { |k, v| add(k, v) }
       elsif content_type.starts_with?("multipart/form-data")
         HTTP::FormData.parse(request) do |part|
           if filename = part.filename
@@ -93,9 +100,9 @@ module Silth
           end
         end
       elsif content_type.includes?("json")
-        raw = body.gets_to_end
-        return if raw.strip.empty?
-        parsed = JSON.parse(raw)
+        json = text.call
+        return if json.strip.empty?
+        parsed = JSON.parse(json)
         @json = parsed
         if h = parsed.as_h?
           flatten_json("", h)

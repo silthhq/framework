@@ -31,6 +31,7 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 - `send_data` and `send_file` take `headers:` (added last, may replace the defaults).
 - `database.read_only(statement_timeout: 15.seconds) { |conn| … }`: runs user-written SQL in a read-only transaction that is always rolled back, with a statement timeout on PostgreSQL and MySQL.
 - `QueryError#server_message`, `#detail`, `#hint` and, on PostgreSQL, `#fields` (every field of the error report: constraint, table, column, position…).
+- `ctx.raw_body`: the request body exactly as it arrived, read once and kept, also after `ctx.params` parsed a form or JSON body, for verifying webhook signatures (Stripe, GitHub, Slack).
 
 ### Changed
 
