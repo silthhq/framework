@@ -64,5 +64,27 @@ if (url = ENV["SILTH_TEST_DATABASE_URL"]?) && url.starts_with?("postgres")
     ensure
       conn.try &.close
     end
+    it "runs user SQL read-only, rolled back, under a statement timeout" do
+      db = Silth::DB::Database.new("read_only_spec", url, 1)
+      db.exec_script("CREATE TABLE IF NOT EXISTS silth_read_only (a int); TRUNCATE silth_read_only")
+      db.read_only(statement_timeout: 5.seconds) do |conn|
+        conn.query("SELECT current_setting('statement_timeout') AS t", [] of Silth::DB::Value).scalar.should eq("5s")
+        conn.query("SELECT $1::int + 1 AS n", [41] of Silth::DB::Value).scalar.should eq(42)
+      end
+      error = expect_raises(Silth::DB::QueryError) do
+        db.read_only { |conn| conn.query("INSERT INTO silth_read_only VALUES (1)", [] of Silth::DB::Value) }
+      end
+      error.code.should eq("25006")
+      error.server_message.should eq("cannot execute INSERT in a read-only transaction")
+      error.fields['M'].should eq(error.server_message)
+      error.fields['L']?.should_not be_nil
+      expect_raises(Silth::DB::QueryError, /statement timeout/) do
+        db.read_only(statement_timeout: 50.milliseconds) { |conn| conn.query("SELECT pg_sleep(1)", [] of Silth::DB::Value) }
+      end
+      db.query("SELECT current_setting('statement_timeout') AS t").scalar.should eq("0")
+      db.query("SELECT count(*) AS n FROM silth_read_only").scalar.should eq(0)
+    ensure
+      db.try &.exec_script("DROP TABLE IF EXISTS silth_read_only")
+    end
   end
 end

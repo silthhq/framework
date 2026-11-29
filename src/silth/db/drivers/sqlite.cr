@@ -196,10 +196,10 @@ module Silth::DB::SQLite
       code = LibSQLite3.extended_errcode(@db)
       full = "#{message} (SQL: #{sql[0, 500]})"
       case code
-      when 2067, 1555 then UniqueViolation.new(full, code.to_s, sql)
-      when 787        then ForeignKeyViolation.new(full, code.to_s, sql)
-      when 1299       then NotNullViolation.new(full, code.to_s, sql)
-      else                 QueryError.new(full, code.to_s, sql)
+      when 2067, 1555 then UniqueViolation.new(full, code.to_s, sql, message)
+      when 787        then ForeignKeyViolation.new(full, code.to_s, sql, message)
+      when 1299       then NotNullViolation.new(full, code.to_s, sql, message)
+      else                 QueryError.new(full, code.to_s, sql, message)
       end
     end
   end

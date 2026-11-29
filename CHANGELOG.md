@@ -29,6 +29,8 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 - `query.count_by(:column)`: the number of rows per value (`GROUP BY`), `{"draft" => 4, "sent" => 2}`.
 - `security.headers` in `config/security.yml`: extra response headers, or replacements for the defaults (an empty value removes one).
 - `send_data` and `send_file` take `headers:` (added last, may replace the defaults).
+- `database.read_only(statement_timeout: 15.seconds) { |conn| … }`: runs user-written SQL in a read-only transaction that is always rolled back, with a statement timeout on PostgreSQL and MySQL.
+- `QueryError#server_message`, `#detail`, `#hint` and, on PostgreSQL, `#fields` (every field of the error report: constraint, table, column, position…).
 
 ### Changed
 

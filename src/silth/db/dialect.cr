@@ -35,6 +35,18 @@ module Silth::DB
       "BEGIN"
     end
 
+    # Opens a read-only transaction, with a statement timeout when given.
+    def read_only_begin(timeout : Time::Span?) : Array(String)
+      statements = ["BEGIN READ ONLY"]
+      statements << "SET LOCAL statement_timeout = #{timeout.total_milliseconds.to_i64}" if timeout
+      statements
+    end
+
+    # Closes what `read_only_begin` opened, leaving the connection as it was.
+    def read_only_end(timeout : Time::Span?) : Array(String)
+      ["ROLLBACK"]
+    end
+
     def supports_returning? : Bool
       true
     end
@@ -173,29 +185,29 @@ module Silth::DB
 
     def column_type(type : Symbol, limit : Int32?, precision : Int32?, scale : Int32?, dimensions : Int32?) : String
       case type
-      when :string     then "VARCHAR(#{limit || 255})"
-      when :text       then "TEXT"
-      when :integer    then "INTEGER"
-      when :bigint     then "BIGINT"
-      when :smallint   then "SMALLINT"
-      when :float      then "DOUBLE PRECISION"
-      when :real       then "REAL"
-      when :decimal    then precision ? "NUMERIC(#{precision}, #{scale || 0})" : "NUMERIC"
-      when :boolean    then "BOOLEAN"
-      when :date       then "DATE"
-      when :time       then "TIME"
-      when :timestamp  then "TIMESTAMPTZ"
-      when :json       then "JSONB"
-      when :binary     then "BYTEA"
-      when :uuid       then "UUID"
-      when :vector     then "VECTOR(#{dimensions || 1536})"
-      when :tsvector   then "TSVECTOR"
-      when :inet       then "INET"
-      when :citext     then "CITEXT"
+      when :string        then "VARCHAR(#{limit || 255})"
+      when :text          then "TEXT"
+      when :integer       then "INTEGER"
+      when :bigint        then "BIGINT"
+      when :smallint      then "SMALLINT"
+      when :float         then "DOUBLE PRECISION"
+      when :real          then "REAL"
+      when :decimal       then precision ? "NUMERIC(#{precision}, #{scale || 0})" : "NUMERIC"
+      when :boolean       then "BOOLEAN"
+      when :date          then "DATE"
+      when :time          then "TIME"
+      when :timestamp     then "TIMESTAMPTZ"
+      when :json          then "JSONB"
+      when :binary        then "BYTEA"
+      when :uuid          then "UUID"
+      when :vector        then "VECTOR(#{dimensions || 1536})"
+      when :tsvector      then "TSVECTOR"
+      when :inet          then "INET"
+      when :citext        then "CITEXT"
       when :string_array  then "TEXT[]"
       when :integer_array then "BIGINT[]"
       when :float_array   then "DOUBLE PRECISION[]"
-      else                    type.to_s
+      else                     type.to_s
       end
     end
   end
@@ -227,6 +239,19 @@ module Silth::DB
 
     def begin_sql : String
       "START TRANSACTION"
+    end
+
+    # `max_execution_time` is a session setting (SELECT statements only), so
+    # it is put back once the transaction is over.
+    def read_only_begin(timeout : Time::Span?) : Array(String)
+      statements = [] of String
+      statements << "SET SESSION max_execution_time = #{timeout.total_milliseconds.to_i64}" if timeout
+      statements << "START TRANSACTION READ ONLY"
+      statements
+    end
+
+    def read_only_end(timeout : Time::Span?) : Array(String)
+      timeout ? ["ROLLBACK", "SET SESSION max_execution_time = 0"] : ["ROLLBACK"]
     end
 
     def random_sql : String
@@ -270,27 +295,27 @@ module Silth::DB
 
     def column_type(type : Symbol, limit : Int32?, precision : Int32?, scale : Int32?, dimensions : Int32?) : String
       case type
-      when :string    then "VARCHAR(#{limit || 255})"
-      when :text      then "LONGTEXT"
-      when :integer   then "INT"
-      when :bigint    then "BIGINT"
-      when :smallint  then "SMALLINT"
-      when :float     then "DOUBLE"
-      when :real      then "FLOAT"
-      when :decimal   then "DECIMAL(#{precision || 10}, #{scale || 0})"
-      when :boolean   then "TINYINT(1)"
-      when :date      then "DATE"
-      when :time      then "TIME"
-      when :timestamp then "DATETIME(6)"
-      when :json      then "JSON"
-      when :binary    then "LONGBLOB"
-      when :uuid      then "CHAR(36)"
-      when :vector    then "JSON"
-      when :inet      then "VARCHAR(45)"
-      when :citext    then "VARCHAR(#{limit || 255})"
+      when :string                                     then "VARCHAR(#{limit || 255})"
+      when :text                                       then "LONGTEXT"
+      when :integer                                    then "INT"
+      when :bigint                                     then "BIGINT"
+      when :smallint                                   then "SMALLINT"
+      when :float                                      then "DOUBLE"
+      when :real                                       then "FLOAT"
+      when :decimal                                    then "DECIMAL(#{precision || 10}, #{scale || 0})"
+      when :boolean                                    then "TINYINT(1)"
+      when :date                                       then "DATE"
+      when :time                                       then "TIME"
+      when :timestamp                                  then "DATETIME(6)"
+      when :json                                       then "JSON"
+      when :binary                                     then "LONGBLOB"
+      when :uuid                                       then "CHAR(36)"
+      when :vector                                     then "JSON"
+      when :inet                                       then "VARCHAR(45)"
+      when :citext                                     then "VARCHAR(#{limit || 255})"
       when :string_array, :integer_array, :float_array then "JSON"
-      when :tsvector  then raise Unsupported.new("tsvector columns require PostgreSQL; use a FULLTEXT index on MySQL")
-      else                 type.to_s
+      when :tsvector                                   then raise Unsupported.new("tsvector columns require PostgreSQL; use a FULLTEXT index on MySQL")
+      else                                                  type.to_s
       end
     end
   end
@@ -316,6 +341,16 @@ module Silth::DB
       "BEGIN IMMEDIATE"
     end
 
+    # SQLite has no read-only transaction: `query_only` refuses writes on the
+    # connection while it is on. There is no statement timeout.
+    def read_only_begin(timeout : Time::Span?) : Array(String)
+      ["PRAGMA query_only = ON", "BEGIN"]
+    end
+
+    def read_only_end(timeout : Time::Span?) : Array(String)
+      ["ROLLBACK", "PRAGMA query_only = OFF"]
+    end
+
     def primary_key_sql(type : Symbol) : String
       case type
       when :uuid then "TEXT PRIMARY KEY"
@@ -325,19 +360,19 @@ module Silth::DB
 
     def column_type(type : Symbol, limit : Int32?, precision : Int32?, scale : Int32?, dimensions : Int32?) : String
       case type
-      when :string, :citext, :uuid, :inet then "VARCHAR(#{limit || 255})"
-      when :text                          then "TEXT"
-      when :integer, :bigint, :smallint   then "INTEGER"
-      when :float, :real                  then "REAL"
-      when :decimal                       then "NUMERIC"
-      when :boolean                       then "BOOLEAN"
-      when :date                          then "DATE"
-      when :time                          then "TIME"
-      when :timestamp                     then "DATETIME"
+      when :string, :citext, :uuid, :inet                              then "VARCHAR(#{limit || 255})"
+      when :text                                                       then "TEXT"
+      when :integer, :bigint, :smallint                                then "INTEGER"
+      when :float, :real                                               then "REAL"
+      when :decimal                                                    then "NUMERIC"
+      when :boolean                                                    then "BOOLEAN"
+      when :date                                                       then "DATE"
+      when :time                                                       then "TIME"
+      when :timestamp                                                  then "DATETIME"
       when :json, :vector, :string_array, :integer_array, :float_array then "JSON"
-      when :binary                        then "BLOB"
-      when :tsvector                      then raise Unsupported.new("tsvector columns require PostgreSQL; SQLite offers FTS5 virtual tables")
-      else                                     type.to_s
+      when :binary                                                     then "BLOB"
+      when :tsvector                                                   then raise Unsupported.new("tsvector columns require PostgreSQL; SQLite offers FTS5 virtual tables")
+      else                                                                  type.to_s
       end
     end
   end

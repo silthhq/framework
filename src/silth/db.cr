@@ -49,9 +49,20 @@ module Silth
     class QueryError < Error
       getter code : String
       getter sql : String
+      # The server's own message, without the detail, hint, code and SQL that
+      # `message` adds: what to show a user whose query was refused.
+      getter server_message : String
+      getter detail : String?
+      getter hint : String?
+      # Every field of the server's error report, by its one-letter code
+      # (PostgreSQL: `'n'` for the constraint, `'t'` for the table, `'P'` for
+      # the position…). Empty for the other drivers.
+      getter fields : Hash(Char, String)
 
-      def initialize(message : String, @code : String = "", @sql : String = "")
+      def initialize(message : String, @code : String = "", @sql : String = "", server_message : String? = nil,
+                     @detail : String? = nil, @hint : String? = nil, @fields : Hash(Char, String) = {} of Char => String)
         super(message)
+        @server_message = server_message || message
       end
     end
 
@@ -365,6 +376,34 @@ module Silth
         started = Time.instant
         with_connection { |conn| conn.exec_script(sql) }
         Instrument.query(sql, [] of Value, Time.instant - started, @name)
+      end
+
+      # Runs the block on one connection inside a read-only transaction that is
+      # always rolled back, whatever the block does: for SQL written by users
+      # (reports, analytics). *statement_timeout* cancels any statement that runs
+      # longer (PostgreSQL and MySQL; SQLite has none). Statements go to the
+      # connection as written, with native placeholders (`$1` on PostgreSQL).
+      #
+      # ```
+      # db.read_only(statement_timeout: 15.seconds) do |conn|
+      #   conn.query("SELECT count(*) FROM invoices WHERE org_id = $1", [org_id] of Silth::DB::Value)
+      # end
+      # ```
+      def read_only(statement_timeout : Time::Span? = nil, & : Connection -> T) : T forall T
+        raise Error.new("read_only cannot run inside a transaction") if in_transaction?
+        conn = @pool.checkout
+        begin
+          @dialect.read_only_begin(statement_timeout).each { |sql| conn.query(sql, [] of Value) }
+          yield conn
+        rescue ex : IO::Error
+          conn.broken = true
+          raise ex
+        ensure
+          unless conn.closed? || conn.broken?
+            @dialect.read_only_end(statement_timeout).each { |sql| conn.query(sql, [] of Value) rescue nil }
+          end
+          @pool.release(conn)
+        end
       end
 
       def in_transaction? : Bool

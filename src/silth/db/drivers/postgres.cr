@@ -382,7 +382,7 @@ module Silth::DB::Postgres
     # prepared statement (its RowDescription came when it was described).
     # Returns the result, the first error, whether a Parse succeeded and the
     # transaction status ('I' idle, 'T' in a transaction, 'E' failed one).
-    private def read_results(columns : Array(Column)?) : {ResultSet, NamedTuple(code: String, message: String, detail: String?, hint: String?)?, Bool, Char, Array(Column)}
+    private def read_results(columns : Array(Column)?) : {ResultSet, NamedTuple(code: String, message: String, detail: String?, hint: String?, fields: Hash(Char, String))?, Bool, Char, Array(Column)}
       columns ||= [] of Column
       rows = [] of Array(Value)
       affected = 0_i64
@@ -571,7 +571,7 @@ module Silth::DB::Postgres
       io.gets('\0', chomp: true) || ""
     end
 
-    private def parse_error(data : Bytes) : NamedTuple(code: String, message: String, detail: String?, hint: String?)
+    private def parse_error(data : Bytes) : NamedTuple(code: String, message: String, detail: String?, hint: String?, fields: Hash(Char, String))
       fields = {} of Char => String
       io = IO::Memory.new(data)
       loop do
@@ -579,7 +579,7 @@ module Silth::DB::Postgres
         break if kind.nil? || kind == 0
         fields[kind.unsafe_chr] = read_cstring(io)
       end
-      {code: fields['C']? || "", message: fields['M']? || "Unknown error", detail: fields['D']?, hint: fields['H']?}
+      {code: fields['C']? || "", message: fields['M']? || "Unknown error", detail: fields['D']?, hint: fields['H']?, fields: fields}
     end
 
     private def build_error(e, sql : String) : QueryError
@@ -589,12 +589,13 @@ module Silth::DB::Postgres
         s << " (hint: " << e[:hint] << ')' if e[:hint]
         s << " [" << e[:code] << "] (SQL: " << sql[0, 500] << ')'
       end
+      extra = {e[:message], e[:detail], e[:hint], e[:fields]}
       case e[:code]
-      when "23505"          then UniqueViolation.new(text, e[:code], sql)
-      when "23503"          then ForeignKeyViolation.new(text, e[:code], sql)
-      when "23502"          then NotNullViolation.new(text, e[:code], sql)
-      when "40001", "40P01" then SerializationFailure.new(text, e[:code], sql)
-      else                       QueryError.new(text, e[:code], sql)
+      when "23505"          then UniqueViolation.new(text, e[:code], sql, *extra)
+      when "23503"          then ForeignKeyViolation.new(text, e[:code], sql, *extra)
+      when "23502"          then NotNullViolation.new(text, e[:code], sql, *extra)
+      when "40001", "40P01" then SerializationFailure.new(text, e[:code], sql, *extra)
+      else                       QueryError.new(text, e[:code], sql, *extra)
       end
     end
   end

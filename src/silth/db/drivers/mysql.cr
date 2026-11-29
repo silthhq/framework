@@ -688,11 +688,11 @@ module Silth::DB::MySQL
       end
       text = "#{rest} [#{code}/#{state}] (SQL: #{sql[0, 500]})"
       case code
-      when 1062, 1586             then UniqueViolation.new(text, code.to_s, sql)
-      when 1451, 1452, 1216, 1217 then ForeignKeyViolation.new(text, code.to_s, sql)
-      when 1048, 1364             then NotNullViolation.new(text, code.to_s, sql)
-      when 1213, 1205             then SerializationFailure.new(text, code.to_s, sql)
-      else                             QueryError.new(text, code.to_s, sql)
+      when 1062, 1586             then UniqueViolation.new(text, code.to_s, sql, rest)
+      when 1451, 1452, 1216, 1217 then ForeignKeyViolation.new(text, code.to_s, sql, rest)
+      when 1048, 1364             then NotNullViolation.new(text, code.to_s, sql, rest)
+      when 1213, 1205             then SerializationFailure.new(text, code.to_s, sql, rest)
+      else                             QueryError.new(text, code.to_s, sql, rest)
       end
     end
   end
