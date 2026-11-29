@@ -364,14 +364,17 @@ module Silth
     def self.print_list(output : IO) : Nil
       output.puts BANNER.colorize(:light_cyan)
       output.puts "\n  #{"Usage:".colorize(:yellow)} silth <command> [arguments] [options]\n"
-      groups = commands.reject { |_, k| k.hidden? }.to_a.sort_by(&.[0]).group_by { |(n, _)| n.includes?(':') ? n.split(':').first : "" }
+      visible = commands.reject { |_, k| k.hidden? }
+      # Two spaces at least between a long application command name and its description.
+      width = {26, (visible.keys + aliases.keys).max_of?(&.size).try(&.+(2)) || 0}.max
+      groups = visible.to_a.sort_by(&.[0]).group_by { |(n, _)| n.includes?(':') ? n.split(':').first : "" }
       groups.to_a.sort_by { |(g, _)| g }.each do |group, list|
         output.puts "\n  #{(group.empty? ? "Available commands" : group).colorize(:yellow)}"
-        list.each { |(n, k)| output.puts "    #{n.ljust(26).colorize(:green)}#{k.description}" }
+        list.each { |(n, k)| output.puts "    #{n.ljust(width).colorize(:green)}#{k.description}" }
       end
       unless aliases.empty?
         output.puts "\n  #{"Aliases (config/cli.yml)".colorize(:yellow)}"
-        aliases.each { |a, target| output.puts "    #{a.ljust(26).colorize(:green)}→ #{target}" }
+        aliases.each { |a, target| output.puts "    #{a.ljust(width).colorize(:green)}→ #{target}" }
       end
       output.puts
     end
