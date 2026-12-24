@@ -27,6 +27,7 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 - `silth check`: type-checks the application without generating code (less than half the time of a build), `--spec` includes the specs, `--watch` checks again after each change with a compiler kept warm (the framework is already loaded).
 - PostgreSQL: statements are prepared once per connection and reused (`?statement_cache_size=256`, `?prepared_statements=false` for PgBouncer in transaction mode); a statement made stale by a schema change is prepared again.
 - New apps get a documented `config/auth.yml`.
+- OpenTelemetry: `OTEL_EXPORTER_OTLP_HEADERS`, and a `service.instance.id` per process, so that a backend does not mix the counters of several workers.
 - `query.count_by(:column)`: the number of rows per value (`GROUP BY`), `{"draft" => 4, "sent" => 2}`.
 - `security.headers` in `config/security.yml`: extra response headers, or replacements for the defaults (an empty value removes one).
 - `send_data` and `send_file` take `headers:` (added last, may replace the defaults).
@@ -36,6 +37,7 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 
 ### Changed
 
+- OpenTelemetry histograms have buckets under 5 ms (0.5, 1 and 2.5 ms), where most requests and queries of a Silth application are.
 - The connection pool is fair under contention: once a fiber has waited more than a millisecond, released connections are handed to the waiting fibers in their order of arrival (the p99 latency of the benchmark against Loco dropped five to six times).
 - `save` and `destroy` no longer open a transaction when the model has no hooks, counter caches or dependents: a lone `INSERT … RETURNING` or `UPDATE` is atomic, and two round trips are saved.
 - Models are written to JSON directly (keys known at compile time, times formatted by hand): about twice as fast, as fast as rendering the same list in HTML.
@@ -45,6 +47,9 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 
 ### Fixed
 
+- OpenTelemetry: the resource's attributes are exported as a list. They were a JSON text inside the JSON, which a collector refuses or ignores (`service.name` included).
+- `queue:work` and `schedule:run` run the `on_shutdown` hooks before they exit: the traces and metrics of the last seconds were lost, all of them with `--once`.
+- OpenTelemetry: the exception behind a 500 response is recorded on the request's span (type, message, backtrace). Only the status was exported; jobs already had theirs.
 - Forms sent to a route with parameters (`POST /posts/:id/publish`, or `_method=patch` to `/posts/:id`, what the scaffold's edit and delete buttons do) have the route's parameters in `params` again: they were lost because the form is read before routing, and the request failed with `Missing required parameter 'id'`.
 - `after_commit` callbacks belong to the transaction instead of the fiber: registered inside `Concurrency.timeout`, they now run at the commit, and the entry kept for every fiber that opened a transaction no longer leaks.
 - `silth check --spec`: two files using the same top-level variable name no longer clash.
