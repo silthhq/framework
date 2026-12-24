@@ -237,19 +237,22 @@ module Silth
       end
     end
 
-    @@store : Store? = nil
+    @@store = Shared::Lazy(Store).new { build_store }
 
     def self.store : Store
-      @@store ||= begin
-        default = DB.configured? ? "database" : "memory"
-        case Silth.config.string("queue.batches", default)
-        when "memory" then MemoryStore.new
-        else               DatabaseStore.new(Silth.config.string?("queue.connection"))
-        end
+      @@store.get
+    end
+
+    private def self.build_store : Store
+      default = DB.configured? ? "database" : "memory"
+      case Silth.config.string("queue.batches", default)
+      when "memory" then MemoryStore.new
+      else               DatabaseStore.new(Silth.config.string?("queue.connection"))
       end
     end
 
-    def self.store=(@@store : Store?)
+    def self.store=(store : Store?)
+      store ? @@store.set(store) : @@store.reset
     end
   end
 end

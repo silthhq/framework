@@ -124,6 +124,10 @@ module Silth
       abstract def dialect : Dialect
 
       property? broken = false
+      # :nodoc: what runs once the transaction open on this connection commits.
+      getter after_commit = [] of -> Nil
+      # :nodoc: savepoints open on this connection.
+      property savepoint_depth = 0
 
       # The statements that open and close a read-only transaction on this
       # connection (`Database#read_only`). Drivers override them when the server
@@ -461,19 +465,18 @@ module Silth
         ensure
           commit(conn) unless done # `return` or `break` from the block
           txs.delete(@name)
-          after_commit_callbacks.clear
+          conn.after_commit.clear
           @pool.release(conn)
         end
       end
 
       private def commit(conn : Connection) : Nil
         conn.query("COMMIT", [] of Value)
-        after_commit_callbacks.each &.call
+        conn.after_commit.each &.call
       end
 
       private def savepoint(conn : Connection, &)
-        depth = (@savepoint_depth[conn.object_id]? || 0) + 1
-        @savepoint_depth[conn.object_id] = depth
+        depth = conn.savepoint_depth += 1
         sp = "silth_sp_#{depth}"
         conn.query("SAVEPOINT #{sp}", [] of Value)
         done = false
@@ -492,21 +495,14 @@ module Silth
           raise ex
         ensure
           conn.query("RELEASE SAVEPOINT #{sp}", [] of Value) unless done # `return` or `break` from the block
-          @savepoint_depth[conn.object_id] = depth - 1
+          conn.savepoint_depth = depth - 1
         end
-      end
-
-      @savepoint_depth = {} of UInt64 => Int32
-      @after_commit = {} of UInt64 => Array(-> Nil)
-
-      private def after_commit_callbacks : Array(-> Nil)
-        @after_commit[Fiber.current.object_id] ||= [] of -> Nil
       end
 
       # Runs the block after the current transaction commits (immediately when none).
       def after_commit(&block : -> Nil) : Nil
-        if in_transaction?
-          after_commit_callbacks << block
+        if conn = Fiber.current.silth_db_tx.try(&.[@name]?)
+          conn.after_commit << block
         else
           block.call
         end

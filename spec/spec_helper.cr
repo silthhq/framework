@@ -6,6 +6,8 @@ require "../src/silth/testing"
 Silth.config = Silth::Config.new
 Silth.app_key = "base64:" + Base64.strict_encode("0" * 32)
 Silth::DB.register("primary", ENV["SILTH_TEST_DATABASE_URL"]? || "sqlite3::memory:", 2)
+# SILTH_TEST_THREADS=4 runs the fibers of the whole suite in parallel (CI does it too).
+Silth::App.run_on_threads(ENV["SILTH_TEST_THREADS"]?.try(&.to_i) || 1)
 
 class CreateNotes < Silth::Migration
   version 2026_01_01_000001
@@ -88,6 +90,7 @@ class NotesController < Silth::Controller
 
   def show
     note = Note.find(params["id"])
+    return render("spec/fixtures/views/form_unscoped.html.ecr", note: note) if params["unscoped"]?
     render "spec/fixtures/views/form.html.ecr", note: note
   end
 
@@ -118,6 +121,8 @@ Silth.routes do
   resources "notes", NotesController
   get "/boom", NotesController, :boom
   get "/ping" { |ctx| ctx.text "pong" }
+  patch("/form-notes/:id") { |ctx| ctx.text "#{ctx.params["id"]} #{ctx.params["note[title]"]}" }
+  post("/form-notes/:id/publish") { |ctx| ctx.text "#{ctx.params["id"]} #{ctx.params["a"]}" }
   get "/files/*path" { |ctx| ctx.text ctx.route_params["path"] }
   get "/items/:id<\\d+>" { |ctx| ctx.text "item #{ctx.route_params["id"]}" }
   scope "/admin", name: "admin", middleware: [:auth] do

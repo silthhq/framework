@@ -148,7 +148,7 @@ module Silth
     end
 
     def size : Int32
-      @data.size
+      @mutex.synchronize { @data.size }
     end
   end
 
@@ -332,11 +332,11 @@ module Silth
     end
   end
 
-  @@caches = {} of String => CacheStore
+  @@caches = Shared::Registry(CacheStore).new
 
   def self.cache(name : String? = nil) : CacheStore
     store_name = name || config.string("cache.default", test? ? "memory" : "memory")
-    @@caches[store_name] ||= build_cache(store_name)
+    @@caches.fetch(store_name) { build_cache(store_name) }
   end
 
   def self.cache=(store : CacheStore) : Nil

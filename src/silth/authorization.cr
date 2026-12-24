@@ -32,7 +32,7 @@ module Silth
   # Silth::Gate.define("view-admin") { |user| user.as?(User).try(&.admin?) || false }
   # ```
   module Gate
-    @@gates = {} of String => Proc(Auth::Authenticatable?, Bool)
+    @@gates = Shared::Registry(Proc(Auth::Authenticatable?, Bool)).new
 
     def self.define(ability : String, &block : Auth::Authenticatable? -> Bool) : Nil
       @@gates[ability] = block
@@ -43,7 +43,7 @@ module Silth
     end
 
     def self.defined?(ability : String) : Bool
-      @@gates.has_key?(ability)
+      !@@gates[ability]?.nil?
     end
   end
 

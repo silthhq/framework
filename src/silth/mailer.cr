@@ -210,9 +210,10 @@ module Silth
     # Keeps messages in memory (tests: `Silth::Mailer.sent`).
     class MemoryTransport < Transport
       getter messages = [] of Mail
+      @mutex = Mutex.new
 
       def send(mail : Mail) : Nil
-        @messages << mail
+        @mutex.synchronize { @messages << mail }
       end
     end
 
@@ -309,28 +310,30 @@ module Silth
       end
     end
 
-    @@transport : Transport?
+    @@transport = Shared::Lazy(Transport).new { build_transport }
     @@memory = MemoryTransport.new
 
     def self.transport : Transport
-      @@transport ||= begin
-        config = Silth.config
-        driver = config.string("mail.driver", Silth.test? ? "memory" : (Silth.development? ? "file" : "smtp"))
-        case driver
-        when "memory" then @@memory
-        when "log"    then LogTransport.new
-        when "file"   then FileTransport.new(config.string("mail.path", "tmp/mails"))
-        when "smtp"
-          SMTPTransport.new(config.string("mail.host", "localhost"), config.int("mail.port", 587),
-            config.string?("mail.username"), config.string?("mail.password"), config.string("mail.encryption", "starttls"),
-            config.string("mail.helo", "localhost"), config.bool("mail.verify_tls", true))
-        else raise ConfigError.new("Unknown mail driver '#{driver}'")
-        end
+      @@transport.get
+    end
+
+    private def self.build_transport : Transport
+      config = Silth.config
+      driver = config.string("mail.driver", Silth.test? ? "memory" : (Silth.development? ? "file" : "smtp"))
+      case driver
+      when "memory" then @@memory
+      when "log"    then LogTransport.new
+      when "file"   then FileTransport.new(config.string("mail.path", "tmp/mails"))
+      when "smtp"
+        SMTPTransport.new(config.string("mail.host", "localhost"), config.int("mail.port", 587),
+          config.string?("mail.username"), config.string?("mail.password"), config.string("mail.encryption", "starttls"),
+          config.string("mail.helo", "localhost"), config.bool("mail.verify_tls", true))
+      else raise ConfigError.new("Unknown mail driver '#{driver}'")
       end
     end
 
     def self.transport=(transport : Transport) : Nil
-      @@transport = transport
+      @@transport.set(transport)
     end
 
     def self.deliver(mail : Mail) : Nil
@@ -346,7 +349,7 @@ module Silth
 
     def self.fake : Nil
       @@memory.messages.clear
-      @@transport = @@memory
+      @@transport.set(@@memory)
     end
 
     def self.encode_header(value : String) : String

@@ -122,7 +122,7 @@ module Silth
       end
     end
 
-    @@subscribers = [] of Event -> Nil
+    @@subscribers = Shared::List(Event -> Nil).new
 
     def self.subscribe(&block : Event -> Nil) : Nil
       @@subscribers << block

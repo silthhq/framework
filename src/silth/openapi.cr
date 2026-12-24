@@ -18,6 +18,7 @@ module Silth
       body : JSON::Any?, response : JSON::Any?, query : JSON::Any?, deprecated : Bool
 
     @@schemas = {} of String => JSON::Any
+    @@mutex = Mutex.new
 
     def self.schemas : Hash(String, JSON::Any)
       @@schemas
@@ -110,6 +111,10 @@ module Silth
     end
 
     def self.document(router : Router = Silth.router) : String
+      @@mutex.synchronize { build_document(router) } # it fills the shared schemas
+    end
+
+    private def self.build_document(router : Router) : String
       ops = operations
       config = Silth.config
       paths = {} of String => Hash(String, JSON::Any)

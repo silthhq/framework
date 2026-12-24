@@ -64,6 +64,7 @@ jobs:
           [ -n "$SILTH_TEST_DATABASE_URL" ] || unset SILTH_TEST_DATABASE_URL
           [ -n "$SILTH_TEST_MYSQL_ADMIN_URL" ] || unset SILTH_TEST_MYSQL_ADMIN_URL
           crystal spec
+          SILTH_TEST_THREADS=4 crystal spec
 
   generator:
     name: silth new (end to end)

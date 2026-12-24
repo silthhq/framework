@@ -55,12 +55,13 @@ module Silth
   module Events
     Log = ::Log.for("silth.events")
 
-    @@listeners = {} of String => Array(Proc(Event, Nil))
-    @@wildcards = [] of Proc(Event, Nil)
+    @@listeners = Shared::Registry(Array(Proc(Event, Nil))).new
+    @@wildcards = Shared::List(Proc(Event, Nil)).new
     @@faked : Array(Event)? = nil
 
     def self.listen(type : T.class, &block : T -> _) : Nil forall T
-      (@@listeners[T.name] ||= [] of Proc(Event, Nil)) << ->(e : Event) { block.call(e.as(T)); nil }
+      listener = ->(e : Event) { block.call(e.as(T)); nil }
+      @@listeners.update { |all| all[T.name] = (all[T.name]? || [] of Proc(Event, Nil)) + [listener] }
     end
 
     # Listens to every event (audit logs, analytics…).

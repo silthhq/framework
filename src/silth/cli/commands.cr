@@ -51,8 +51,10 @@ module Silth::Commands
     option host : String?, "Bind address", short: "b"
     option port : Int32?, "Port", short: "p"
     option workers : String?, "Worker processes (a number or auto; default: server.workers)", short: "w"
+    option threads : String?, "Threads per process (a number or auto; default: server.threads)", short: "t"
 
     def run : Nil
+      threads.try { |count| ENV["SILTH_THREADS"] = count }
       Silth.serve(host, port, workers.try { |w| App.worker_count(w) })
     end
   end
@@ -390,10 +392,12 @@ module Silth::Commands
     command "queue:work", "Process queued jobs"
     option queues : String = "default", "Comma separated queue names", short: "q"
     option concurrency : Int32 = 4, "Number of worker fibers", short: "c"
+    option threads : String = "1", "Threads running the fibers in parallel (a number or auto), for CPU-heavy jobs", short: "t"
     option once : Bool = false, "Process available jobs then exit"
 
     def run : Nil
       Silth.boot
+      App.run_on_threads(App.thread_count(threads))
       worker = Queue::Worker.new(queues.split(',').map(&.strip), concurrency)
       if once
         success "Processed #{worker.drain} job(s)"

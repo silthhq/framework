@@ -32,22 +32,25 @@ module Silth::DB
     getter url : URI
     getter pool : Pool
     @resting_until : Time::Instant? = nil
+    @mutex = Mutex.new
 
     def initialize(@index : Int32, @url : URI, pool_size : Int32, timeout : Time::Span)
       @pool = Pool.new(pool_size, timeout) { DB.open_connection(@url) }
     end
 
     def available? : Bool
-      if resting = @resting_until
-        return false if Time.instant < resting
-        @resting_until = nil
+      @mutex.synchronize do
+        if resting = @resting_until
+          return false if Time.instant < resting
+          @resting_until = nil
+        end
+        true
       end
-      true
     end
 
     # Skips this replica for `REST`.
     def rest : Nil
-      @resting_until = Time.instant + REST
+      @mutex.synchronize { @resting_until = Time.instant + REST }
     end
 
     def with_connection(&)

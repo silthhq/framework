@@ -247,18 +247,20 @@ module Silth
       end
     end
 
-    @@definitions = {} of String => Definition
-    @@guards = {} of String => Proc(Model, Auth::Authenticatable?, Bool)
-    @@listeners = {} of String => Array(Proc(TransitionEvent, Nil))
-    @@loaded = false
+    @@definitions = Shared::Registry(Definition).new
+    @@guards = Shared::Registry(Proc(Model, Auth::Authenticatable?, Bool)).new
+    @@listeners = Shared::Registry(Array(Proc(TransitionEvent, Nil))).new
+    @@loaded = Atomic(Bool).new(false)
 
     def self.definitions : Hash(String, Definition)
-      load_config unless @@loaded
-      @@definitions
+      unless @@loaded.get(:acquire)
+        Shared::LOCK.synchronize { load_config unless @@loaded.get(:acquire) }
+      end
+      @@definitions.to_h
     end
 
     def self.guards : Hash(String, Proc(Model, Auth::Authenticatable?, Bool))
-      @@guards
+      @@guards.to_h
     end
 
     # Defines a workflow in Crystal.
@@ -281,7 +283,8 @@ module Silth
     def self.on(workflow : String, phase : Symbol | Phase, target : String? = nil, &block : TransitionEvent -> _) : Nil
       p = phase.is_a?(Phase) ? phase : Phase.parse(phase.to_s)
       key = "#{workflow}:#{p}:#{target || "*"}"
-      (@@listeners[key] ||= [] of Proc(TransitionEvent, Nil)) << ->(e : TransitionEvent) { block.call(e); nil }
+      listener = ->(e : TransitionEvent) { block.call(e); nil }
+      @@listeners.update { |all| all[key] = (all[key]? || [] of Proc(TransitionEvent, Nil)) + [listener] }
     end
 
     # :nodoc:
@@ -292,8 +295,11 @@ module Silth
     end
 
     def self.load_config(path : String = "config/workflows.yml") : Nil
-      @@loaded = true
-      return unless File.exists?(path)
+      read_config(path) if File.exists?(path)
+      @@loaded.set(true, :release)
+    end
+
+    private def self.read_config(path : String) : Nil
       yaml = Config.parse(File.read(path), Silth.env, path)
       yaml.as_h.each do |name, spec|
         d = Definition.new(name.as_s, spec["type"]?.try(&.as_s) || "state_machine")

@@ -69,15 +69,16 @@ module Silth::View
       tag("a", text, **attrs.merge(href: url))
     end
 
-    # A tiny form submitting with any HTTP method (delete buttons…).
+    # A tiny form submitting with any HTTP method (delete buttons…). `confirm`
+    # is asked by silth.js: an inline handler would be blocked by the default CSP.
     def button_to(text, url : String, method : String = "post", confirm : String? = nil, **attrs) : SafeHTML
       SafeHTML.new(String.build do |io|
         io << %(<form method="post" action=") << HTML.escape(url) << '"'
-        io << %( onsubmit="return confirm(') << HTML.escape(confirm.gsub("'", "\\'")) << %(')") if confirm
         io << %( class="button-to">)
         io << %(<input type="hidden" name="_method" value=") << method.downcase << %(">) unless method.downcase == "post"
         io << csrf_field.value
         io << "<button type=\"submit\""
+        io << %( data-confirm=") << HTML.escape(confirm) << '"' if confirm
         Attributes.render(io, attrs)
         io << '>'
         View.escape(io, text)
@@ -316,7 +317,7 @@ module Silth::View
     #   <%= f.submit "Save" %>
     # <% end %>
     # ```
-    def form_with(url : String, method : String = "post", model : Silth::Model? = nil, scope : String? = nil,
+    def form_with(url : String, method : String = "post", model : Silth::Model? = nil, scope : String | Symbol? = :model,
                   multipart : Bool = false, **attrs, & : FormBuilder ->) : Nil
       io = @view_io
       verb = method.downcase
@@ -328,8 +329,8 @@ module Silth::View
         io << %(<input type="hidden" name="_method" value=") << verb << %(">) unless verb == "post"
         io << csrf_field.value
       end
-      scope ||= model.try { |m| Inflector.underscore(m.class.name.split("::").last) }
-      yield FormBuilder.new(model, scope)
+      prefix = scope == :model ? model.try { |m| Inflector.underscore(m.class.name.split("::").last) } : scope.try(&.to_s)
+      yield FormBuilder.new(model, prefix)
       io << "</form>"
     end
   end

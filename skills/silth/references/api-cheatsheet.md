@@ -2,7 +2,7 @@
 
 ## Config & env
 `Silth.config.string("app.name")`, `.int("server.port", 3000)`, `.bool`, `.array`, `.hash`, `.bind("mail", MailSettings)`. YAML supports `${VAR:-default}` and `when@production:` blocks. `Silth.env`, `Silth.production?`.
-JSON times: `json_time_precision: 3|auto|0|6|9` in config/app.yml (RFC 3339 UTC `…Z`; `auto` = no fraction for whole seconds, else 3/6/9 digits like Rust's chrono). Server: `workers: 4|auto` in config/server.yml (`WEB_CONCURRENCY`, `bin/cli server -w auto`) runs supervised processes on one port (SO_REUSEPORT).
+JSON times: `json_time_precision: 3|auto|0|6|9` in config/app.yml (RFC 3339 UTC `…Z`; `auto` = no fraction for whole seconds, else 3/6/9 digits like Rust's chrono). Server: `workers: 4|auto` in config/server.yml (`WEB_CONCURRENCY`, `bin/cli server -w auto`) runs supervised processes on one port (SO_REUSEPORT). `threads: 4|auto` (`SILTH_THREADS`, `-t`; default 1) runs the fibers of each process in parallel: guard your own shared state (class variables) with `Mutex`/`Atomic`. Processes are faster, threads share memory.
 
 ## Context / controller
 params: `params["id"]`, `params["q"]?`, `params.int("page", 1)`, `params.permit(:a, from: :post)`, `params.file("avatar")`, `params.json`. `ctx.raw_body`: the body exactly as received, also after params were read (webhook signatures).
@@ -27,7 +27,7 @@ PostgreSQL URL options: statements are prepared once per connection (`?statement
 MySQL URL options: `?ssl=true`, `?statement_cache_size=256` (prepared statements per connection, `0` = close after use), `?prepared_statements=false` (client-side interpolation), `?server_public_key=path.pem` (pin the RSA key for `caching_sha2_password` without TLS), `?allow_cleartext_password=true` (LDAP/PAM over plain TCP, refused by default). Auth plugins: native, `caching_sha2_password`, `sha256_password`, MariaDB `ed25519` and `parsec`.
 
 ## Views
-Helpers: `link_to`, `button_to(text, url, method: "delete", confirm:)`, `route(name, **params)`, `form_with`, `f.text_field/text_area/select/check_box/errors_for/submit`, `t`, `l`, `paginate`, `flash_messages`, `partial "dir/_x", local: v`, `content_for`, `yield_content`, `component`, `live`, `stylesheet_tag`, `importmap_tags`, `silth_scripts`, `csrf_meta_tags`.
+Helpers: `link_to`, `button_to(text, url, method: "delete", confirm:)`, `route(name, **params)`, `form_with` (fields named `post[title]`; `scope: nil` for `title`), `f.text_field/text_area/select/check_box/errors_for/submit`, `t`, `l`, `paginate`, `flash_messages`, `partial "dir/_x", local: v`, `content_for`, `yield_content`, `component`, `live`, `stylesheet_tag`, `importmap_tags`, `silth_scripts`, `csrf_meta_tags`.
 
 ## Components
 `class X < Silth::Component; prop title : String; template "components/x"; end` → `<%= component X, title: "…" %>`, slot via `<%= yield_slot %>`; named slots: `<% component X do |x| %><% x.slot :footer do %>…<% end %>…<% end %>` + `<%= yield_slot :footer %>`, `slot?(:footer)`.
@@ -59,4 +59,4 @@ Profiler (`config/profiler.yml`): `/_silth/profiler`; each query shows the app l
 I18n: `config/locales/<locale>.yml`, `t("key", count: n, name: x)`, `l(time, "long")`.
 
 ## CLI
-`silth check` type-checks the app without building it (seconds; `--spec` adds the specs): run it after each change. `silth new|serve|build|test|g|routes|db:migrate|db:rollback|db:status|db:seed|db:fresh|db:schema:dump|db:schema:load|queue:work|schedule:run|assets:build|api:docs|workflow:dump|export|key:generate|about|down|up|deploy:init|deploy|deploy:status|deploy:rollback`. Deploy: config/deploy.yml (`image`, `servers`, `domain`, `env_file`, `registry`, `workers`, `scheduler`, `volumes`), zero-downtime rollout over SSH + Docker + Caddy, `silth deploy --dry-run`. Custom: `class X < Silth::Command; command "x:y", "desc"; argument a : String; option o : Bool = false; def run : Nil; end; end`.
+`silth check` type-checks the app without building it (seconds; `--spec` adds the specs): run it after each change; `--watch` stays open and checks after every save, faster (for a terminal, not for a one-off command). `silth new|serve|build|test|g|routes|db:migrate|db:rollback|db:status|db:seed|db:fresh|db:schema:dump|db:schema:load|queue:work|schedule:run|assets:build|api:docs|workflow:dump|export|key:generate|about|down|up|deploy:init|deploy|deploy:status|deploy:rollback`. Deploy: config/deploy.yml (`image`, `servers`, `domain`, `env_file`, `registry`, `workers`, `scheduler`, `volumes`), zero-downtime rollout over SSH + Docker + Caddy, `silth deploy --dry-run`. Custom: `class X < Silth::Command; command "x:y", "desc"; argument a : String; option o : Bool = false; def run : Nil; end; end`.

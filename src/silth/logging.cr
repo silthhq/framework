@@ -118,7 +118,7 @@ module Silth
       end
     end
 
-    class_getter hooks = [] of ::Log::Entry -> Nil
+    class_getter hooks = Shared::List(::Log::Entry -> Nil).new
 
     def self.on_entry(&block : ::Log::Entry -> Nil) : Nil
       @@hooks << block

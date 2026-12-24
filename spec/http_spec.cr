@@ -29,6 +29,13 @@ describe "HTTP stack" do
   it "binds forms to models" do
     note = Note.create!(title: "Form")
     client.get("/notes/#{note.id}").body.should contain(%(name="note[title]" id="note_title" value="Form"))
+    client.get("/notes/#{note.id}?unscoped=1").body.should contain(%(name="title" id="title" value="Form"))
+  end
+
+  it "asks for a confirmation without an inline handler" do
+    body = client.get("/notes/#{Note.create!(title: "Button").id}").body
+    body.should contain(%(<button type="submit" data-confirm="Delete &quot;it&#39;s&quot;?">Delete</button>))
+    body.should_not contain("onsubmit")
   end
 
   it "maps errors to statuses and problem+json" do
@@ -205,5 +212,15 @@ describe "Silth::Context#raw_body" do
     ctx = context_for("plain text", "text/plain")
     ctx.params["x"]?.should be_nil
     ctx.raw_body.should eq("plain text")
+  end
+end
+
+describe "route parameters with a form body" do
+  it "are in params, and win over a field with the same name" do
+    note = Note.create!(title: "Before")
+    other = Note.create!(title: "Other")
+    form = {"_method" => "patch", "note[title]" => "After", "id" => other.id.to_s}
+    Silth::Testing::TestClient.new.post("/form-notes/#{note.id}", form: form).body.should eq("#{note.id} After")
+    Silth::Testing::TestClient.new.post("/form-notes/#{note.id}/publish", form: {"a" => "1"}).body.should eq("#{note.id} 1")
   end
 end

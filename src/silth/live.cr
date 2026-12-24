@@ -384,14 +384,15 @@ module Silth
               msg = JSON.parse(raw)
               if msg["type"]?.try(&.as_s?) == "mount"
                 mount_id = msg["id"].as_s
-                mounted[mount_id] = {msg["c"].as_s, msg["s"].as_s}
+                mutex.synchronize { mounted[mount_id] = {msg["c"].as_s, msg["s"].as_s} }
                 (msg["topics"]?.try(&.as_a?) || [] of JSON::Any).each do |t|
                   topic = "live:#{t.as_s}"
                   sub = PubSub.subscribe(topic) do |_, _|
-                    if entry = mounted[mount_id]?
+                    if entry = mutex.synchronize { mounted[mount_id]? }
                       refresh = JSON.parse({c: entry[0], s: entry[1], id: mount_id}.to_json)
                       result = Live.process(refresh, user)
-                      mounted[mount_id] = {entry[0], JSON.parse(result)["s"]?.try(&.as_s) || entry[1]}
+                      state = JSON.parse(result)["s"]?.try(&.as_s) || entry[1]
+                      mutex.synchronize { mounted[mount_id] = {entry[0], state} }
                       send.call(result)
                     end
                   end
@@ -400,7 +401,7 @@ module Silth
               else
                 result = Live.process(msg, user)
                 if (comp_id = msg["id"]?.try(&.as_s?)) && (st = JSON.parse(result)["s"]?.try(&.as_s?))
-                  mounted[comp_id] = {msg["c"].as_s, st}
+                  mutex.synchronize { mounted[comp_id] = {msg["c"].as_s, st} }
                 end
                 send.call(result)
               end

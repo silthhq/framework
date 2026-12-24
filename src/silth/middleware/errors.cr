@@ -19,7 +19,7 @@ module Silth
 
   # Hooks called for every unhandled exception (log, profiler, telemetry, error trackers…).
   module ErrorReporter
-    class_getter reporters = [] of Proc(Exception, Context?, Nil)
+    class_getter reporters = Shared::List(Proc(Exception, Context?, Nil)).new
 
     def self.on_report(&block : Exception, Context? -> Nil) : Nil
       @@reporters << block

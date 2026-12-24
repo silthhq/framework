@@ -362,24 +362,26 @@ module Silth
       end
     end
 
-    @@driver : Driver?
+    @@driver = Shared::Lazy(Driver).new { build_driver }
     @@faked : Array(Job)? = nil
 
     def self.driver : Driver
-      @@driver ||= begin
-        config = Silth.config
-        case config.string("queue.driver", Silth.test? ? "sync" : "memory")
-        when "sync"     then SyncDriver.new
-        when "memory"   then MemoryDriver.new
-        when "database" then DatabaseDriver.new(config.string?("queue.connection"))
-        when "redis"    then RedisDriver.new(config.string("queue.url", ENV["REDIS_URL"]? || "redis://localhost:6379/0"))
-        else                 raise ConfigError.new("Unknown queue driver '#{config.string("queue.driver")}'")
-        end
+      @@driver.get
+    end
+
+    private def self.build_driver : Driver
+      config = Silth.config
+      case config.string("queue.driver", Silth.test? ? "sync" : "memory")
+      when "sync"     then SyncDriver.new
+      when "memory"   then MemoryDriver.new
+      when "database" then DatabaseDriver.new(config.string?("queue.connection"))
+      when "redis"    then RedisDriver.new(config.string("queue.url", ENV["REDIS_URL"]? || "redis://localhost:6379/0"))
+      else                 raise ConfigError.new("Unknown queue driver '#{config.string("queue.driver")}'")
       end
     end
 
     def self.driver=(driver : Driver) : Nil
-      @@driver = driver
+      @@driver.set(driver)
     end
 
     def self.push(job : Job, queue : String, delay : Time::Span? = nil) : String?
@@ -502,11 +504,16 @@ module Silth
       end
     end
 
-    @@failures = Deque(NamedTuple(job: String, queue: String, error: String, at: Time)).new
+    alias Failure = NamedTuple(job: String, queue: String, error: String, at: Time)
+
+    @@failures = Deque(Failure).new
+    @@failures_mutex = Mutex.new
 
     def self.record_failure(envelope : Envelope, error : Exception) : Nil
-      @@failures << {job: envelope.job, queue: envelope.queue, error: error.message || error.class.name, at: Time.utc}
-      @@failures.shift if @@failures.size > 200
+      @@failures_mutex.synchronize do
+        @@failures << {job: envelope.job, queue: envelope.queue, error: error.message || error.class.name, at: Time.utc}
+        @@failures.shift if @@failures.size > 200
+      end
       if DB.configured? && driver.is_a?(DatabaseDriver)
         DB.connection.table("silth_failed_jobs").insert({
           "uid" => envelope.id.as(DB::Value), "job" => envelope.job.as(DB::Value), "queue" => envelope.queue.as(DB::Value),
@@ -515,8 +522,8 @@ module Silth
       end
     end
 
-    def self.recent_failures
-      @@failures
+    def self.recent_failures : Array(Failure)
+      @@failures_mutex.synchronize { @@failures.to_a }
     end
 
     # Processes jobs with `concurrency` fibers until `stop` is called.

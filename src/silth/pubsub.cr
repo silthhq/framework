@@ -102,7 +102,7 @@ module Silth
 
       @listener : DB::Postgres::Connection? = nil
       @overflow_ready = false
-      @overflow_count = 0
+      @overflow_count = Atomic(Int32).new(0)
 
       def initialize(@db : DB::Database, @channel : String = "silth_pubsub")
         raise Error.new("The postgres pub/sub adapter needs a PostgreSQL connection (got #{@db.dialect.name})") unless @db.dialect.name == "postgres"
@@ -160,15 +160,17 @@ module Silth
       end
 
       private def store_overflow(payload : String) : Int64
-        unless @overflow_ready
-          @db.exec_script("CREATE UNLOGGED TABLE IF NOT EXISTS #{OVERFLOW_TABLE} (id BIGSERIAL PRIMARY KEY, " \
-                          "payload TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())")
-          @overflow_ready = true
-        end
-        if (@overflow_count += 1) % 100 == 1
+        Shared::LOCK.synchronize { prepare_overflow unless @overflow_ready }
+        if (@overflow_count.add(1) + 1) % 100 == 1
           @db.query("DELETE FROM #{OVERFLOW_TABLE} WHERE created_at < now() - interval '5 minutes'")
         end
         DB.as_i64(@db.scalar("INSERT INTO #{OVERFLOW_TABLE} (payload) VALUES (?) RETURNING id", [payload] of DB::Value))
+      end
+
+      private def prepare_overflow : Nil
+        @db.exec_script("CREATE UNLOGGED TABLE IF NOT EXISTS #{OVERFLOW_TABLE} (id BIGSERIAL PRIMARY KEY, " \
+                        "payload TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        @overflow_ready = true
       end
 
       private def load_overflow(id : Int64) : String?
