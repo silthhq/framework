@@ -120,6 +120,8 @@ Silth.routes do
   resources "notes", NotesController
   get "/boom", NotesController, :boom
   get "/ping" { |ctx| ctx.text "pong" }
+  patch("/form-notes/:id") { |ctx| ctx.text "#{ctx.params["id"]} #{ctx.params["note[title]"]}" }
+  post("/form-notes/:id/publish") { |ctx| ctx.text "#{ctx.params["id"]} #{ctx.params["a"]}" }
   get "/files/*path" { |ctx| ctx.text ctx.route_params["path"] }
   get "/items/:id<\\d+>" { |ctx| ctx.text "item #{ctx.route_params["id"]}" }
   scope "/admin", name: "admin", middleware: [:auth] do

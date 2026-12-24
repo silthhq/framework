@@ -45,6 +45,7 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 
 ### Fixed
 
+- Forms sent to a route with parameters (`POST /posts/:id/publish`, or `_method=patch` to `/posts/:id`, what the scaffold's edit and delete buttons do) have the route's parameters in `params` again: they were lost because the form is read before routing, and the request failed with `Missing required parameter 'id'`.
 - `after_commit` callbacks belong to the transaction instead of the fiber: registered inside `Concurrency.timeout`, they now run at the commit, and the entry kept for every fiber that opened a transaction no longer leaks.
 - `silth check --spec`: two files using the same top-level variable name no longer clash.
 - `silth --help` keeps the descriptions aligned when an application command name is longer than 24 characters.

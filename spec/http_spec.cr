@@ -207,3 +207,13 @@ describe "Silth::Context#raw_body" do
     ctx.raw_body.should eq("plain text")
   end
 end
+
+describe "route parameters with a form body" do
+  it "are in params, and win over a field with the same name" do
+    note = Note.create!(title: "Before")
+    other = Note.create!(title: "Other")
+    form = {"_method" => "patch", "note[title]" => "After", "id" => other.id.to_s}
+    Silth::Testing::TestClient.new.post("/form-notes/#{note.id}", form: form).body.should eq("#{note.id} After")
+    Silth::Testing::TestClient.new.post("/form-notes/#{note.id}/publish", form: {"a" => "1"}).body.should eq("#{note.id} 1")
+  end
+end

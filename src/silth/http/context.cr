@@ -19,7 +19,7 @@ module Silth
   class Context
     getter raw : HTTP::Server::Context
     property route : Route?
-    property route_params = {} of String => String
+    getter route_params = {} of String => String
     property session : Session?
     property locale : String = "en"
     property csp_nonce : String?
@@ -50,6 +50,13 @@ module Silth
 
     def request : HTTP::Request
       @raw.request
+    end
+
+    # Set by the router. A global middleware may have parsed the form before
+    # (`MethodOverrideMiddleware` looks for `_method`): `params` gets them too.
+    def route_params=(values : Hash(String, String)) : Hash(String, String)
+      @params.try { |params| values.each { |key, value| params.set(key, value) } }
+      @route_params = values
     end
 
     def response : HTTP::Server::Response
