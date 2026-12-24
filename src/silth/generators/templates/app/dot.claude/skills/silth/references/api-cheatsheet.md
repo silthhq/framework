@@ -27,7 +27,7 @@ PostgreSQL URL options: statements are prepared once per connection (`?statement
 MySQL URL options: `?ssl=true`, `?statement_cache_size=256` (prepared statements per connection, `0` = close after use), `?prepared_statements=false` (client-side interpolation), `?server_public_key=path.pem` (pin the RSA key for `caching_sha2_password` without TLS), `?allow_cleartext_password=true` (LDAP/PAM over plain TCP, refused by default). Auth plugins: native, `caching_sha2_password`, `sha256_password`, MariaDB `ed25519` and `parsec`.
 
 ## Views
-Helpers: `link_to`, `button_to(text, url, method: "delete", confirm:)`, `route(name, **params)`, `form_with`, `f.text_field/text_area/select/check_box/errors_for/submit`, `t`, `l`, `paginate`, `flash_messages`, `partial "dir/_x", local: v`, `content_for`, `yield_content`, `component`, `live`, `stylesheet_tag`, `importmap_tags`, `silth_scripts`, `csrf_meta_tags`.
+Helpers: `link_to`, `button_to(text, url, method: "delete", confirm:)`, `route(name, **params)`, `form_with` (fields named `post[title]`; `scope: nil` for `title`), `f.text_field/text_area/select/check_box/errors_for/submit`, `t`, `l`, `paginate`, `flash_messages`, `partial "dir/_x", local: v`, `content_for`, `yield_content`, `component`, `live`, `stylesheet_tag`, `importmap_tags`, `silth_scripts`, `csrf_meta_tags`.
 
 ## Components
 `class X < Silth::Component; prop title : String; template "components/x"; end` → `<%= component X, title: "…" %>`, slot via `<%= yield_slot %>`; named slots: `<% component X do |x| %><% x.slot :footer do %>…<% end %>…<% end %>` + `<%= yield_slot :footer %>`, `slot?(:footer)`.

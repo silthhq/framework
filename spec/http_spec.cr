@@ -29,6 +29,7 @@ describe "HTTP stack" do
   it "binds forms to models" do
     note = Note.create!(title: "Form")
     client.get("/notes/#{note.id}").body.should contain(%(name="note[title]" id="note_title" value="Form"))
+    client.get("/notes/#{note.id}?unscoped=1").body.should contain(%(name="title" id="title" value="Form"))
   end
 
   it "maps errors to statuses and problem+json" do

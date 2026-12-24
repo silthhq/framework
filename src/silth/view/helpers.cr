@@ -316,7 +316,7 @@ module Silth::View
     #   <%= f.submit "Save" %>
     # <% end %>
     # ```
-    def form_with(url : String, method : String = "post", model : Silth::Model? = nil, scope : String? = nil,
+    def form_with(url : String, method : String = "post", model : Silth::Model? = nil, scope : String | Symbol? = :model,
                   multipart : Bool = false, **attrs, & : FormBuilder ->) : Nil
       io = @view_io
       verb = method.downcase
@@ -328,8 +328,8 @@ module Silth::View
         io << %(<input type="hidden" name="_method" value=") << verb << %(">) unless verb == "post"
         io << csrf_field.value
       end
-      scope ||= model.try { |m| Inflector.underscore(m.class.name.split("::").last) }
-      yield FormBuilder.new(model, scope)
+      prefix = scope == :model ? model.try { |m| Inflector.underscore(m.class.name.split("::").last) } : scope.try(&.to_s)
+      yield FormBuilder.new(model, prefix)
       io << "</form>"
     end
   end

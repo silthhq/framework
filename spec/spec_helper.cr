@@ -90,6 +90,7 @@ class NotesController < Silth::Controller
 
   def show
     note = Note.find(params["id"])
+    return render("spec/fixtures/views/form_unscoped.html.ecr", note: note) if params["unscoped"]?
     render "spec/fixtures/views/form.html.ecr", note: note
   end
 
