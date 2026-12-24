@@ -70,6 +70,13 @@ describe Silth::LiveComponent do
     tampered = JSON.parse({c: "CounterLive", s: "bad--sig", a: "increment"}.to_json)
     expect_raises(Silth::Forbidden) { Silth::Live.process(tampered, nil) }
   end
+
+  it "refuses the signed state of another component" do
+    message = JSON.parse({c: "OtherCounterLive", s: CounterLive.new(count: 2).signed_state, id: "x"}.to_json)
+    expect_raises(Silth::Forbidden) { Silth::Live.process(message, nil) }
+    own = JSON.parse({c: "OtherCounterLive", s: OtherCounterLive.new(count: 2).signed_state, id: "x"}.to_json)
+    JSON.parse(Silth::Live.process(own, nil))["html"].as_s.should contain(">2<")
+  end
 end
 
 describe Silth::Concurrency do

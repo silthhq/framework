@@ -82,3 +82,22 @@ describe "Silth::Auth.rehash" do
     fresh.authenticate?("12341234").should be_true
   end
 end
+
+describe "Silth::Realtime.resolve_user" do
+  it "refuses the session of a user whose password changed since" do
+    account = SpecAccount.create!(email: "grace@example.com", password_digest: Silth::Password.hash("first"))
+    session = Silth::Session.new
+    session[Silth::Auth::SESSION_ID] = account.auth_id
+    session[Silth::Auth::SESSION_TYPE] = "SpecAccount"
+    session[Silth::Auth::SESSION_HASH] = account.password_fingerprint
+    cookie = Silth.encryptor("session").encrypt({"i" => session.id, "d" => session.data}.to_json)
+    request = HTTP::Request.new("GET", "/_silth/live")
+    request.cookies << HTTP::Cookie.new(Silth.config.string("session.cookie", "_silth_session"), cookie)
+    ctx = Silth::Context.new(HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new)))
+
+    Silth::Realtime.resolve_user(ctx).try(&.auth_id).should eq(account.auth_id)
+    account.password_digest = Silth::Password.hash("second")
+    account.save
+    Silth::Realtime.resolve_user(ctx).should be_nil
+  end
+end

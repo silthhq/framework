@@ -92,6 +92,13 @@ module Silth
       nil
     end
 
+    # :nodoc: the user signed in to *session*, or `nil` when the password changed since the login.
+    def self.session_user(session : Session) : Authenticatable?
+      id = session[SESSION_ID]? || return nil
+      user = find_user(id, session[SESSION_TYPE]?) || return nil
+      user if session[SESSION_HASH]? == user.password_fingerprint
+    end
+
     def self.find_by_credentials(login : String, type : String? = nil) : Authenticatable?
       {% begin %}
         {% for t in Authenticatable.includers %}
@@ -180,9 +187,8 @@ module Silth
     # Loads the user from the session (or the remember-me cookie).
     class SessionAuthMiddleware < Middleware
       def call(ctx : Context, chain : Chain) : Nil
-        if (session = ctx.session?) && (id = session[SESSION_ID]?)
-          user = Auth.find_user(id, session[SESSION_TYPE]?)
-          if user && session[SESSION_HASH]? == user.password_fingerprint
+        if (session = ctx.session?) && session[SESSION_ID]?
+          if user = Auth.session_user(session)
             ctx.auth_user = user
           else
             session.delete(SESSION_ID)

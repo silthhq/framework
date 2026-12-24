@@ -213,8 +213,18 @@ module Silth
       false
     end
 
+    # The props, signed for this component class only: another component refuses them.
     def signed_state : String
-      Silth.verifier("live").generate(__state_json)
+      state_verifier.generate(__state_json)
+    end
+
+    # :nodoc: the JSON of a `signed_state` made by this component class, `nil` for anything else.
+    def verify_state(signed : String) : String?
+      state_verifier.verify?(signed)
+    end
+
+    private def state_verifier : MessageVerifier
+      Silth.verifier("live:#{self.class.name}")
     end
 
     # Renders the component wrapped with its live metadata.
@@ -288,7 +298,7 @@ module Silth
       component = LiveComponent.build(name) || raise BadRequest.new("Unknown live component #{name}")
       component.user = user
       component.live_id = message["id"]?.try(&.as_s?)
-      state = Silth.verifier("live").verify?(message["s"].as_s) || raise Forbidden.new("Invalid component state")
+      state = component.verify_state(message["s"].as_s) || raise Forbidden.new("Invalid component state")
       component.__hydrate(JSON.parse(state))
       message["m"]?.try &.as_h?.try &.each { |k, v| component.__update(k, v) }
       if action = message["a"]?.try(&.as_s?)

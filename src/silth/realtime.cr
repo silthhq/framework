@@ -158,11 +158,11 @@ module Silth
       handler.call(ctx.raw)
     end
 
-    # Authenticates WebSocket upgrades with the regular session cookie.
+    # Authenticates WebSocket upgrades with the regular session cookie, under
+    # the same rules as `Auth::SessionAuthMiddleware`.
     def self.resolve_user(ctx : Context) : Auth::Authenticatable?
       session = Silth.session_store.load(ctx) || return nil
-      id = session[Auth::SESSION_ID]? || return nil
-      Auth.find_user(id, session[Auth::SESSION_TYPE]?)
+      Auth.session_user(session)
     rescue
       nil
     end
