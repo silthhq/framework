@@ -71,10 +71,57 @@ Driven by a benchmark against Loco (Rust) and by porting an ERP from Loco to Sil
 
 The framework stays MIT and never depends on a paid service. Paid services plug into public, documented interfaces that are part of the framework: OpenTelemetry export, `Silth::Instrument` events, `config/deploy.yml`.
 
-| Project | Repository | Licence | Inspired by | Idea |
-|---|---|---|---|---|
-| `admin` | `silthhq/admin` (public) | MIT | Laravel Nova | admin panel generated from models (resources, filters, actions, metrics) built with live components |
-| `metrics` | private | proprietary, paid | Laravel Nightwatch | hosted OpenTelemetry backend tuned for Silth: requests, queries, jobs, exceptions, alerting; fed by the framework's OTLP exporter |
-| `deploy` | private | proprietary, paid | Laravel Forge | server provisioning, multi-server releases, TLS, secrets, workers and scheduler supervision, a dashboard; the open `silth deploy` preset (one server over SSH) stays in the framework |
+| Project | Repository | Licence | Inspired by | Idea | State |
+|---|---|---|---|---|---|
+| `admin` | `silthhq/admin` (public) | MIT | Laravel Nova | admin panel generated from models (resources, filters, actions, metrics) built with live components | first version written, in review |
+| `metrics` | private | proprietary, paid | Laravel Nightwatch | hosted OpenTelemetry backend tuned for Silth: requests, queries, jobs, exceptions, alerting; fed by the framework's OTLP exporter | first version written, in review |
+| `deploy` | private | proprietary, paid | Laravel Forge | server provisioning, multi-server releases, TLS, secrets, workers and scheduler supervision, a dashboard; the open `silth deploy` preset (one application, configured in `config/deploy.yml`) stays in the framework | first version written, in review |
 
-Proposed order: `admin` first (it stresses live components and the ORM, and feeds the framework), then `metrics` (the OTLP export already exists), then `deploy`.
+Each project keeps its own `ROADMAP.md`. What they need from the framework is listed here, because it ships here first.
+
+### 1. Release 0.2.0
+
+No date yet. `admin` needs it before going public: its users install a published version, not `main`.
+
+- [ ] `ghcr.io/silthhq/builder` and `runtime` can be pulled without an account (they are refused today, so the `Dockerfile` of a new app fails for everyone else)
+- [ ] Version, changelog and the docs frozen as `0.2` on the website, then the tag
+
+### 2. For `deploy`
+
+- [ ] One scheduler per application: a rollout on several servers starts one on each of them, so every task that is not marked `on_one_server` runs several times
+- [ ] Previous `APP_KEY`s accepted when decrypting, so that a key can be changed without losing encrypted columns and sessions
+- [ ] A script that stops and removes an application from a server, next to `rollout` and `status`
+
+### 3. For `metrics`
+
+The export itself was made valid and complete by the first version of `metrics` ([#4](https://github.com/silthhq/framework/pull/4)). Left:
+
+- [ ] A failed export is retried, within a bounded buffer: its spans are lost today
+- [ ] Exceptions exported even when their request is not sampled
+- [ ] Logs exported over OTLP, linked to their trace
+- [ ] Backtraces in production builds: `--no-debug` leaves them empty
+- [ ] Spans for the HTTP client, the cache, mails and scheduled tasks
+- [ ] The line of application code on query spans (the profiler already finds it)
+- [ ] `schedule:work` stops cleanly and sends what it still holds
+
+### 4. For `admin`
+
+Found while writing its first version:
+
+- [ ] `Model#assign` with a value of the wrong type ("abc" for a number): `save` clears the error and keeps the old value without a word. It should fail
+- [ ] `Permissions-Policy` without `interest-cohort`, which Chrome reports as an error on every page
+
+### 5. Database
+
+- [ ] `db:schema:load` with a composite primary key and array columns: it fails today
+
+### 6. Website
+
+- [ ] A push to `main` tells the website to rebuild: its CI listens for `framework-updated`, which nothing sends yet
+
+## Order
+
+1. Merge the open 0.2 work ([#2](https://github.com/silthhq/framework/pull/2), then [#4](https://github.com/silthhq/framework/pull/4)), then the first versions of `deploy`, `admin` and `metrics`.
+2. Fix here what `deploy`, `metrics` and `admin` need (sections 2 to 5).
+3. Release 0.2.0, then open `admin` to the public.
+4. Run Silth's own applications on `deploy` and watch them with `metrics`, before the first customers.
