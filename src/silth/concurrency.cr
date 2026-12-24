@@ -35,7 +35,7 @@ module Silth
     def self.map(items : Enumerable(A), workers : Int32 = 8, &block : A -> B) : Array(B) forall A, B
       list = items.to_a
       results = Array(B?).new(list.size, nil)
-      errors = [] of Exception
+      errors = Shared::List(Exception).new
       queue = ::Channel(Int32).new(list.size)
       list.size.times { |i| queue.send(i) }
       queue.close
@@ -56,7 +56,7 @@ module Silth
         end
       end
       wg.wait
-      raise Failed.new(errors) unless errors.empty?
+      raise Failed.new(errors.to_a) unless errors.empty?
       results.map(&.as(B))
     end
 

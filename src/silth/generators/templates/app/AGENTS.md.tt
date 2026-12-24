@@ -8,7 +8,7 @@ Read this file before changing code. Full docs: https://silth.dev/docs · LLM in
 | Task | Command |
 |---|---|
 | Dev server (rebuild + live reload) | `silth serve` |
-| Type-check after a change (seconds, no build) | `silth check` (`--spec` for the specs too) |
+| Type-check after a change (seconds, no build) | `silth check` (`--spec` for the specs too, `--watch` in a terminal) |
 | Run tests | `silth test` (or `crystal spec`) |
 | Generate code | `silth g scaffold Post title:string body:text? user:references` |
 | Migrations | `silth db:migrate`, `silth db:rollback`, `silth db:status` |

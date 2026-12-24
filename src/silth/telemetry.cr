@@ -105,8 +105,8 @@ module Silth
       end
 
       def enqueue(span : Span) : Nil
-        @mutex.synchronize { @spans << span }
-        flush if @spans.size >= 512
+        full = @mutex.synchronize { (@spans << span).size >= 512 }
+        flush if full
       end
 
       def flush : Nil
@@ -187,7 +187,7 @@ module Silth
     class Counter
       getter name : String
       getter unit : String
-      getter values = Hash(String, Float64).new(0.0)
+      @values = Hash(String, Float64).new(0.0)
       @mutex = Mutex.new
 
       def initialize(@name, @unit = "1")
@@ -197,13 +197,18 @@ module Silth
         key = attributes.to_json
         @mutex.synchronize { @values[key] += value.to_f64 }
       end
+
+      # The totals so far, by attributes (a copy).
+      def values : Hash(String, Float64)
+        @mutex.synchronize { @values.dup }
+      end
     end
 
     class Histogram
       BOUNDS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0]
       getter name : String
       getter unit : String
-      getter series = {} of String => {Array(Int64), Int64, Float64}
+      @series = {} of String => {Array(Int64), Int64, Float64}
       @mutex = Mutex.new
 
       def initialize(@name, @unit = "s")
@@ -218,21 +223,26 @@ module Silth
           @series[key] = {buckets, count + 1, sum + value}
         end
       end
+
+      # The buckets, count and sum so far, by attributes (a copy).
+      def series : Hash(String, {Array(Int64), Int64, Float64})
+        @mutex.synchronize { @series.transform_values { |(buckets, count, sum)| {buckets.dup, count, sum} } }
+      end
     end
 
-    @@counters = {} of String => Counter
-    @@histograms = {} of String => Histogram
+    @@counters = Shared::Registry(Counter).new
+    @@histograms = Shared::Registry(Histogram).new
     @@exporter : Exporter?
     @@enabled = false
     @@sample_rate = 1.0
     @@start = Time.utc
 
     def self.counter(name : String, unit : String = "1") : Counter
-      @@counters[name] ||= Counter.new(name, unit)
+      @@counters.fetch(name) { Counter.new(name, unit) }
     end
 
     def self.histogram(name : String, unit : String = "s") : Histogram
-      @@histograms[name] ||= Histogram.new(name, unit)
+      @@histograms.fetch(name) { Histogram.new(name, unit) }
     end
 
     def self.enabled? : Bool
@@ -379,7 +389,8 @@ module Silth
     end
 
     def self.metrics_json(resource : String) : String?
-      return nil if @@counters.empty? && @@histograms.empty?
+      counters, histograms = @@counters.to_h, @@histograms.to_h
+      return nil if counters.empty? && histograms.empty?
       now = nanos(Time.utc)
       start = nanos(@@start)
       JSON.build do |j|
@@ -394,7 +405,7 @@ module Silth
                       j.field("scope") { j.object { j.field "name", "silth" } }
                       j.field "metrics" do
                         j.array do
-                          @@counters.each_value do |c|
+                          counters.each_value do |c|
                             j.object do
                               j.field "name", c.name
                               j.field "unit", c.unit
@@ -418,7 +429,7 @@ module Silth
                               end
                             end
                           end
-                          @@histograms.each_value do |h|
+                          histograms.each_value do |h|
                             j.object do
                               j.field "name", h.name
                               j.field "unit", h.unit

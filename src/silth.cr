@@ -32,6 +32,7 @@ module Silth
 end
 
 # Foundations
+require "./silth/support/shared"
 require "./silth/support/inflector"
 require "./silth/support/dotenv"
 require "./silth/support/crypto"

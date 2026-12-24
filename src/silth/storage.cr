@@ -122,7 +122,11 @@ module Silth
     end
 
     class MemoryDisk < Disk
-      getter files = {} of String => Bytes
+      @files = Shared::Registry(Bytes).new
+
+      def files : Hash(String, Bytes)
+        @files.to_h
+      end
 
       def put(path : String, content : Bytes | String, content_type : String? = nil) : Nil
         @files[clean(path)] = content.to_slice.dup
@@ -133,15 +137,15 @@ module Silth
       end
 
       def exists?(path : String) : Bool
-        @files.has_key?(clean(path))
+        !@files[clean(path)]?.nil?
       end
 
       def delete(path : String) : Bool
-        !@files.delete(clean(path)).nil?
+        exists?(path).tap { @files.delete(clean(path)) }
       end
 
       def list(prefix : String = "") : Array(String)
-        @files.keys.select(&.starts_with?(clean(prefix))).sort
+        files.keys.select(&.starts_with?(clean(prefix))).sort
       end
 
       def url(path : String) : String
@@ -300,11 +304,11 @@ module Silth
       end
     end
 
-    @@disks = {} of String => Disk
+    @@disks = Shared::Registry(Disk).new
 
     def self.disk(name : String? = nil) : Disk
       disk_name = name || Silth.config.string("storage.default", "local")
-      @@disks[disk_name] ||= build(disk_name)
+      @@disks.fetch(disk_name) { build(disk_name) }
     end
 
     def self.disk=(disk : Disk) : Nil

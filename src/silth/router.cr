@@ -16,7 +16,7 @@ module Silth
     getter constraints : Hash(String, Regex)
     getter meta = {} of String => String
     getter segments : Array(String)
-    @pipeline : Array(Middleware)?
+    @pipeline = Atomic(Array(Middleware)?).new(nil)
 
     def initialize(@method, @path, @endpoint, @name = nil, @group = nil, @middleware = [] of Middleware,
                    @controller = nil, @action = nil, @constraints = {} of String => Regex)
@@ -29,7 +29,11 @@ module Silth
 
     # Full middleware list: group stack + route specific middleware.
     def pipeline : Array(Middleware)
-      @pipeline ||= (group.try { |g| Silth.app.middleware_groups[g]? } || [] of Middleware) + middleware
+      @pipeline.get(:acquire) || begin
+        built = (group.try { |g| Silth.app.middleware_groups[g]? } || [] of Middleware) + middleware
+        @pipeline.set(built, :release)
+        built
+      end
     end
 
     def handler_name : String

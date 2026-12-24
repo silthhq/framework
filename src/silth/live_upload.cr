@@ -112,12 +112,14 @@ module Silth::Live
       Silth.config.int("live.upload_max_age", 86_400).seconds
     end
 
-    @@pruned_at = Time.unix(0)
+    @@pruned_at = Atomic(Int64).new(0_i64)
 
     # Removes temporary uploads older than `max_age` (at most every ten minutes).
     def self.prune(force : Bool = false) : Nil
-      return unless force || Time.utc - @@pruned_at > 10.minutes
-      @@pruned_at = Time.utc
+      now = Time.utc.to_unix
+      last = @@pruned_at.get
+      return unless force || now - last > 600
+      return unless @@pruned_at.compare_and_set(last, now)[1] || force # another request prunes
       return unless Dir.exists?(directory)
       limit = Time.utc - max_age
       Dir.each_child(directory) do |name|

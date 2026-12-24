@@ -226,26 +226,26 @@ module Silth::DB::MySQL
       bytes
     end
 
-    @@d : Fe?
-    @@d2 : Fe?
-    @@sqrt_m1 : Fe?
-    @@base : Point?
+    @@d = Shared::Lazy(Fe).new { -Fe.from_int(121665) * Fe.from_int(121666).invert }
+    @@d2 = Shared::Lazy(Fe).new { d + d }
+    @@sqrt_m1 = Shared::Lazy(Fe).new { Fe.from_int(2).pow(P_MINUS_1_DIV_4) }
+    @@base = Shared::Lazy(Point).new { decode(BASE_ENCODED) || raise "invalid Ed25519 base point" }
 
     # d = -121665 / 121666
     def d : Fe
-      @@d ||= -Fe.from_int(121665) * Fe.from_int(121666).invert
+      @@d.get
     end
 
     def d2 : Fe
-      @@d2 ||= d + d
+      @@d2.get
     end
 
     def sqrt_m1 : Fe
-      @@sqrt_m1 ||= Fe.from_int(2).pow(P_MINUS_1_DIV_4)
+      @@sqrt_m1.get
     end
 
     def base : Point
-      @@base ||= decode(BASE_ENCODED) || raise "invalid Ed25519 base point"
+      @@base.get
     end
 
     # The point a 32-byte encoding names, nil when it is not on the curve.

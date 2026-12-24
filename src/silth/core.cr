@@ -1,11 +1,13 @@
 module Silth
-  @@config : Config?
-  @@app : App?
-  @@assets : Assets?
-  @@verifiers = {} of String => MessageVerifier
-  @@encryptors = {} of String => Encryptor
-  @@session_store : SessionStore?
-  @@app_key : Bytes?
+  @@config = Shared::Lazy(Config).new { load_config }
+  @@app = Shared::Lazy(App).new { App.new }
+  @@assets = Shared::Lazy(Assets).new do
+    Assets.new(config.string("assets.source", "assets"), config.string("assets.output", "public/assets"), config.string("assets.prefix", "/assets"))
+  end
+  @@verifiers = Shared::Registry(MessageVerifier).new
+  @@encryptors = Shared::Registry(Encryptor).new
+  @@session_store = Shared::Lazy(SessionStore).new { build_session_store }
+  @@app_key = Shared::Lazy(Bytes).new { load_app_key }
   class_getter health_checks = {} of String => Proc(Bool)
 
   # Current environment: `SILTH_ENV`, then `APP_ENV`, defaults to development.
@@ -34,24 +36,24 @@ module Silth
   end
 
   def self.config : Config
-    @@config ||= load_config
+    @@config.get
   end
 
   def self.config=(config : Config) : Nil
-    @@config = config
+    @@config.set(config)
   end
 
   def self.load_config(dir : String = "config") : Config
     Dotenv.load(Dir.current, env)
-    @@config = Config.load(dir, env)
+    @@config.set(Config.load(dir, env))
   end
 
   def self.app : App
-    @@app ||= App.new
+    @@app.get
   end
 
   def self.app=(app : App) : Nil
-    @@app = app
+    @@app.set(app)
   end
 
   def self.router : Router
@@ -71,35 +73,37 @@ module Silth
   end
 
   def self.assets : Assets
-    @@assets ||= Assets.new(config.string("assets.source", "assets"), config.string("assets.output", "public/assets"), config.string("assets.prefix", "/assets"))
+    @@assets.get
   end
 
   # Application secret (`APP_KEY`). Generate one with `silth key:generate`.
   def self.app_key : Bytes
-    @@app_key ||= begin
-      key = ENV["APP_KEY"]? || config.string?("app.key")
-      if key.nil? || key.empty?
-        raise ConfigError.new("APP_KEY is not set. Run `silth key:generate`.") if production?
-        ::Log.for("silth").warn { "APP_KEY is not set; using an ephemeral development key" } unless test?
-        Random::Secure.random_bytes(32)
-      else
-        Crypto.decode_app_key(key)
-      end
+    @@app_key.get
+  end
+
+  private def self.load_app_key : Bytes
+    key = ENV["APP_KEY"]? || config.string?("app.key")
+    if key.nil? || key.empty?
+      raise ConfigError.new("APP_KEY is not set. Run `silth key:generate`.") if production?
+      ::Log.for("silth").warn { "APP_KEY is not set; using an ephemeral development key" } unless test?
+      Random::Secure.random_bytes(32)
+    else
+      Crypto.decode_app_key(key)
     end
   end
 
   def self.app_key=(key : String) : Nil
-    @@app_key = Crypto.decode_app_key(key)
+    @@app_key.set(Crypto.decode_app_key(key))
     @@verifiers.clear
     @@encryptors.clear
   end
 
   def self.verifier(purpose : String = "default") : MessageVerifier
-    @@verifiers[purpose] ||= MessageVerifier.new(app_key, purpose)
+    @@verifiers.fetch(purpose) { MessageVerifier.new(app_key, purpose) }
   end
 
   def self.encryptor(purpose : String = "default") : Encryptor
-    @@encryptors[purpose] ||= Encryptor.new(app_key, purpose)
+    @@encryptors.fetch(purpose) { Encryptor.new(app_key, purpose) }
   end
 
   def self.encrypt(value : String) : String
@@ -111,24 +115,26 @@ module Silth
   end
 
   def self.session_store : SessionStore
-    @@session_store ||= begin
-      name = config.string("session.cookie", "_silth_session")
-      options = CookieOptions.new(
-        secure: config.bool("session.secure", production?),
-        same_site: HTTP::Cookie::SameSite.parse?(config.string("session.same_site", "lax")) || HTTP::Cookie::SameSite::Lax,
-        max_age: config.int?("session.lifetime").try(&.minutes),
-      )
-      lifetime = config.int("session.lifetime", 120).minutes
-      case config.string("session.driver", "cookie")
-      when "cache"    then CacheSessionStore.new(name, verifier("session"), options, lifetime)
-      when "postgres" then PostgresSessionStore.new(name, verifier("session"), options, lifetime, config.string?("session.connection"))
-      else                 CookieSessionStore.new(name, encryptor("session"), options)
-      end
+    @@session_store.get
+  end
+
+  private def self.build_session_store : SessionStore
+    name = config.string("session.cookie", "_silth_session")
+    options = CookieOptions.new(
+      secure: config.bool("session.secure", production?),
+      same_site: HTTP::Cookie::SameSite.parse?(config.string("session.same_site", "lax")) || HTTP::Cookie::SameSite::Lax,
+      max_age: config.int?("session.lifetime").try(&.minutes),
+    )
+    lifetime = config.int("session.lifetime", 120).minutes
+    case config.string("session.driver", "cookie")
+    when "cache"    then CacheSessionStore.new(name, verifier("session"), options, lifetime)
+    when "postgres" then PostgresSessionStore.new(name, verifier("session"), options, lifetime, config.string?("session.connection"))
+    else                 CookieSessionStore.new(name, encryptor("session"), options)
     end
   end
 
   def self.session_store=(store : SessionStore) : Nil
-    @@session_store = store
+    @@session_store.set(store)
   end
 
   # Registers a check reported by `GET /up`.
@@ -148,10 +154,10 @@ module Silth
 
   # Resets global state (used by the test helpers).
   def self.reset! : Nil
-    @@app = nil
-    @@config = nil
-    @@assets = nil
-    @@session_store = nil
+    @@app.reset
+    @@config.reset
+    @@assets.reset
+    @@session_store.reset
     Routes.sets.clear
   end
 end

@@ -105,7 +105,10 @@ module Silth
     end
 
     def self.store(locale : String, key : String, value : String) : Nil
-      (@@translations[locale] ||= {} of String => String)[key] = value
+      Shared::LOCK.synchronize do # copies: requests may be reading
+        entries = (@@translations[locale]? || {} of String => String).merge({key => value})
+        @@translations = @@translations.merge({locale => entries})
+      end
     end
 
     private def self.flatten(node : YAML::Any, prefix : String, target : Hash(String, String)) : Nil

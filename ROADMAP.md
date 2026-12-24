@@ -64,8 +64,8 @@ Driven by a benchmark against Loco (Rust) and by porting an ERP from Loco to Sil
 - [x] `server.workers` (supervised processes on one port), `silth check`, strict generator types
 - [x] Money and dates: `Decimal` (exact, scale kept, `"12.50"` in JSON) and `Date` end to end; JSON time precision (`auto` = chrono's format)
 - [x] Argon2id password hashing (pure Crystal) next to bcrypt, re-hash on login; JWT HS384/HS512; multipart HTTP client
-- [ ] Crystal execution contexts (multi-threaded fibers) once stable, instead of worker processes
-- [ ] Incremental type checking: watch mode for `silth check` keeping the compiler warm
+- [x] Crystal execution contexts: `server.threads` runs the fibers of a process in parallel, with the framework's shared state made thread-safe. Worker processes stay the default in production: on 4 cores, 4 workers served about twice as many requests as 4 threads (the garbage collector is shared), so threads are for sharing memory (cache, pools, pub/sub) or for CPU-heavy jobs
+- [x] Incremental type checking: `silth check --watch` keeps a compiler warm, with Crystal and the framework already loaded (2.7 s instead of 5 s after a change in a new app); a plain `silth check` is about 25% faster too
 
 ## Stage 2: ecosystem
 
