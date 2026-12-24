@@ -406,6 +406,8 @@ module Silth::Commands
         Signal::TERM.trap { worker.stop }
         worker.run
       end
+      # What the last jobs left to do: export their traces and metrics.
+      Silth.app.shutdown
     end
   end
 
@@ -428,6 +430,7 @@ module Silth::Commands
       Silth.boot
       count = Silth.scheduler.run_due
       info "#{count} task(s) ran"
+      Silth.app.shutdown
     end
   end
 

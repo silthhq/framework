@@ -36,6 +36,9 @@ module Silth
 
     alias AttrValue = String | Int64 | Float64 | Bool
 
+    # Tells apart the processes of an application: each one counts its own metrics.
+    INSTANCE_ID = Random::Secure.hex(16)
+
     class Span
       getter trace_id : String
       getter span_id : String
@@ -127,9 +130,12 @@ module Silth
       end
 
       def resource : String
-        {attributes: Telemetry.attributes_json({"service.name" => @service.as(AttrValue), "service.version" => Silth.config.string("app.version", "0.0.0").as(AttrValue),
-                                                "deployment.environment.name" => Silth.env.as(AttrValue), "telemetry.sdk.name" => "silth".as(AttrValue),
-                                                "telemetry.sdk.language" => "crystal".as(AttrValue), "telemetry.sdk.version" => Silth::VERSION.as(AttrValue)})}.to_json
+        attributes = {
+          "service.name" => @service, "service.version" => Silth.config.string("app.version", "0.0.0"),
+          "service.instance.id" => INSTANCE_ID, "deployment.environment.name" => Silth.env,
+          "telemetry.sdk.name" => "silth", "telemetry.sdk.language" => "crystal", "telemetry.sdk.version" => Silth::VERSION,
+        }
+        %({"attributes":#{Telemetry.attributes_json(attributes.transform_values(&.as(AttrValue)))}})
       end
 
       private def traces_json(spans : Array(Span)) : String
@@ -205,7 +211,7 @@ module Silth
     end
 
     class Histogram
-      BOUNDS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0]
+      BOUNDS = [0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0]
       getter name : String
       getter unit : String
       @series = {} of String => {Array(Int64), Int64, Float64}
@@ -260,7 +266,7 @@ module Silth
       endpoint = ENV["OTEL_EXPORTER_OTLP_ENDPOINT"]? || config.string("telemetry.endpoint", "http://localhost:4318")
       service = ENV["OTEL_SERVICE_NAME"]? || config.string("telemetry.service_name", config.string("app.name", "silth-app"))
       @@sample_rate = config.float("telemetry.sample_rate", 1.0)
-      headers = config.hash("telemetry.headers")
+      headers = config.hash("telemetry.headers").merge(env_headers)
       @@exporter = Exporter.new(endpoint, service, headers)
       Instrument.subscribe do |event|
         case event
@@ -278,8 +284,23 @@ module Silth
           counter("silth.jobs").add(1, {"job" => event.name, "status" => event.status})
         end
       end
+      record_request_errors
       Silth.app.on_shutdown { @@exporter.try &.flush }
       Log.info { "OpenTelemetry export enabled → #{endpoint} (service #{service})" }
+    end
+
+    # :nodoc: the error handler answers before an exception reaches the span of
+    # the request. Jobs (no context) record theirs in `trace`.
+    def self.record_request_errors : Nil
+      ErrorReporter.on_report { |ex, ctx| current.try &.record_exception(ex) if ctx }
+    end
+
+    # `OTEL_EXPORTER_OTLP_HEADERS`: `key=value` pairs separated by commas, URL encoded.
+    def self.env_headers(text : String = ENV["OTEL_EXPORTER_OTLP_HEADERS"]? || "") : Hash(String, String)
+      text.split(',').each_with_object({} of String => String) do |pair, headers|
+        name, _, value = pair.partition('=')
+        headers[name.strip] = URI.decode(value.strip) unless name.blank? || value.blank?
+      end
     end
 
     def self.current : Span?
