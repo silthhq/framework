@@ -32,6 +32,12 @@ describe "HTTP stack" do
     client.get("/notes/#{note.id}?unscoped=1").body.should contain(%(name="title" id="title" value="Form"))
   end
 
+  it "asks for a confirmation without an inline handler" do
+    body = client.get("/notes/#{Note.create!(title: "Button").id}").body
+    body.should contain(%(<button type="submit" data-confirm="Delete &quot;it&#39;s&quot;?">Delete</button>))
+    body.should_not contain("onsubmit")
+  end
+
   it "maps errors to statuses and problem+json" do
     client.get("/nope").status.should eq(404)
     client.get("/boom").status.should eq(500)

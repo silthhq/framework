@@ -49,6 +49,7 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 - `after_commit` callbacks belong to the transaction instead of the fiber: registered inside `Concurrency.timeout`, they now run at the commit, and the entry kept for every fiber that opened a transaction no longer leaks.
 - `silth check --spec`: two files using the same top-level variable name no longer clash.
 - `form_with scope: nil` names the fields without a prefix (`name`, not `user[name]`): the registration form of `silth g auth` sent fields its controller did not read, so nobody could register from a browser.
+- `button_to … confirm:` asks again before submitting. It relied on an inline `onsubmit` that the default Content-Security-Policy blocks, so "Delete" buttons (scaffolds included) deleted without asking. The question is now a `data-confirm` attribute read by `silth.js`.
 - `silth --help` keeps the descriptions aligned when an application command name is longer than 24 characters.
 - A response (or request) body declared in a charset the system does not know, such as `application/pdf; charset=binary`, is read as the bytes that were sent instead of failing with `Invalid encoding`.
 - `send_data` and `send_file` write file names outside ASCII as RFC 6266 asks (`filename="ASCII fallback"; filename*=UTF-8''…`, `Silth::ContentDisposition`); a name like `facture-été.pdf` used to produce an invalid header.
