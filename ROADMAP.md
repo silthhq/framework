@@ -73,7 +73,7 @@ The framework stays MIT and never depends on a paid service. Paid services plug 
 
 | Project | Repository | Licence | Inspired by | Idea | State |
 |---|---|---|---|---|---|
-| `admin` | `silthhq/admin` (public) | MIT | Laravel Nova | admin panel generated from models (resources, filters, actions, metrics) built with live components | first version in progress |
+| `admin` | `silthhq/admin` (public) | MIT | Laravel Nova | admin panel generated from models (resources, filters, actions, metrics) built with live components | first version written, in review |
 | `metrics` | private | proprietary, paid | Laravel Nightwatch | hosted OpenTelemetry backend tuned for Silth: requests, queries, jobs, exceptions, alerting; fed by the framework's OTLP exporter | first version in progress |
 | `deploy` | private | proprietary, paid | Laravel Forge | server provisioning, multi-server releases, TLS, secrets, workers and scheduler supervision, a dashboard; the open `silth deploy` preset (one application, configured in `config/deploy.yml`) stays in the framework | first version written, in review |
 
@@ -102,7 +102,10 @@ No date yet. `admin` needs it before going public: its users install a published
 
 ### 4. For `admin`
 
-Its first version will say what is missing in the ORM and the live components; the gaps are added here.
+Found while writing its first version:
+
+- [ ] `Model#assign` with a value of the wrong type ("abc" for a number): `save` clears the error and keeps the old value without a word. It should fail
+- [ ] `Permissions-Policy` without `interest-cohort`, which Chrome reports as an error on every page
 
 ### 5. Website
 
@@ -111,6 +114,6 @@ Its first version will say what is missing in the ORM and the live components; t
 ## Order
 
 1. Merge the open 0.2 work, then finish the first versions of `admin` and `metrics`, which do not depend on each other.
-2. Fix here what `deploy` and `metrics` need (sections 2 and 3).
+2. Fix here what `deploy`, `metrics` and `admin` need (sections 2 to 4).
 3. Release 0.2.0, then open `admin` to the public.
 4. Run Silth's own applications on `deploy` and watch them with `metrics`, before the first customers.
