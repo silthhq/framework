@@ -120,7 +120,7 @@ describe Silth::Live::Upload do
     html.should contain(%(alt="me.png"))
 
     state = JSON.parse(Silth::Live.process(ComponentSpec.message(live.render_live, "avatar", m: {avatar: token}, a: "save"), nil))
-    stored = Silth.verifier("live").verify?(state["s"].as_s).try { |s| JSON.parse(s)["stored"].as_s }.not_nil!
+    stored = AvatarLive.new.verify_state(state["s"].as_s).try { |s| JSON.parse(s)["stored"].as_s }.not_nil!
     stored.should start_with("avatars/")
     Silth::Storage.disk("memory").read(stored).should eq("PNGDATA")
   end

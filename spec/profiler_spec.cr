@@ -94,7 +94,7 @@ describe Silth::Profiler do
 
   it "profiles live component actions as requests of their own" do
     Silth::Profiler.enabled = true
-    state = Silth.verifier("live").generate(%({"count":1,"step":2}))
+    state = CounterLive.new(count: 1, step: 2).signed_state
     body = Silth::Live.process(JSON.parse({c: "CounterLive", s: state, a: "increment", id: "c1"}.to_json), nil)
     info = JSON.parse(body)["profile"]
     info["label"].should eq("CounterLive#increment")

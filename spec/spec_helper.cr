@@ -78,6 +78,13 @@ class CounterLive < Silth::LiveComponent
   end
 end
 
+# Same props as `CounterLive`.
+class OtherCounterLive < Silth::LiveComponent
+  prop count : Int32 = 0
+  prop step : Int32 = 1, writable: true
+  template "spec/fixtures/views/counter.html.ecr"
+end
+
 class NotesController < Silth::Controller
   LAYOUT = false
   before_action :mark, only: [:index]

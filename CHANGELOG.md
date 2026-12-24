@@ -42,6 +42,11 @@ Each release publishes the `silth` CLI for Linux (`amd64`, `arm64`) and macOS wi
 - `Time` values in `JSON::Serializable` structs and hashes follow `app.json_time_precision` (3 digits by default) like models already did.
 - Generators refuse an unknown field type (`views:int33`) instead of generating a `String` column; `int32`, `int64`, `float64`, `numeric`, `money`… are recognized, `decimal` makes a `Decimal` column (`price:decimal:12,4` for precision and scale), `date` a `Date`.
 
+### Security
+
+- WebSockets and live component requests refuse the session of a user whose password changed since the login, as pages already did: its cookie still opened live components and channels. A WebSocket that was already open stays open until it closes.
+- The signed state of a live component is only accepted by that component: it could be sent to another component with props of the same names. Pages open during the upgrade must be reloaded before their live components answer again.
+
 ### Fixed
 
 - `silth --help` keeps the descriptions aligned when an application command name is longer than 24 characters.
